@@ -554,6 +554,11 @@ try {
     $r = $api('remove-password', ['pdf' => new CURLFile($corrupt)]);
     check('remove-password em PDF corrompido → 422 invalid_pdf', $r['status'] === 422 && ($r['error']['error'] ?? '') === 'invalid_pdf', $r['body']);
 
+    $ownerOnly = $data . '/so-proprietario.pdf';
+    exec('qpdf --encrypt --user-password= --owner-password=xyz --bits=256 -- ' . escapeshellarg($plain) . ' ' . escapeshellarg($ownerOnly));
+    $r = $api('merge', ['pdf[0]' => new CURLFile($plain), 'pdf[1]' => new CURLFile($ownerOnly), 'password[1]' => 'qualquer']);
+    check('merge ignora senha de PDF que abre sem ela', $r['status'] === 200, $r['status'] . ' ' . substr($r['body'], 0, 200));
+
     check('workspace limpo', glob($work . '/*') === []);
 } finally {
     proc_terminate($server);

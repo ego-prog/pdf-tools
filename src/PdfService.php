@@ -124,7 +124,9 @@ final class PdfService
 
             $password = $passwords[$index] ?? '';
 
-            if ($password !== '') {
+            // Senha só para quem exige senha para abrir: num PDF só com
+            // senha de proprietário, uma senha errada faria o qpdf falhar.
+            if ($password !== '' && $this->process->passwordRequired($inputFile)) {
                 $filePasswords[$inputFile] = $password;
             }
         }
