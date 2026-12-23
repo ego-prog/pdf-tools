@@ -10,6 +10,20 @@ final class PdfCompress
         'alta'  => 72,
     ];
 
+    /**
+     * Resoluções tentadas, em ordem, quando o PDF passa do limite de
+     * tamanho. 72 dpi é o piso: abaixo disso documentos digitalizados
+     * ficam ilegíveis.
+     */
+    private const LIMIT_STEPS = [150, 125, 100, 85, 72];
+
+    /**
+     * Tempo total (segundos, desde o início da operação) para as tentativas
+     * de caber no limite. Fica abaixo do request_terminate_timeout do pool
+     * (330 s), para responder com erro antes de o PHP-FPM matar o processo.
+     */
+    private const LIMIT_DEADLINE_SECONDS = 270;
+
     public function __construct(
         private readonly PdfProcess $process
     ) {
@@ -32,6 +46,66 @@ final class PdfCompress
     }
 
     /**
+     * Compacta com resolução cada vez menor até o arquivo caber no limite.
+     * Os intermediários ficam na pasta da entrada.
+     *
+     * @param float $startedAt microtime(true) do início da operação
+     * @return array{0: string, 1: ?int} [arquivo que cabe, resolução usada];
+     *                                   a própria entrada e null se já cabia
+     */
+    public function fitWithin(string $inputFile, int $maxBytes, float $startedAt): array
+    {
+        $smallest = PdfFile::size($inputFile);
+
+        if ($smallest <= $maxBytes) {
+            return [$inputFile, null];
+        }
+
+        $deadline = $startedAt + self::LIMIT_DEADLINE_SECONDS;
+        $previous = null;
+
+        foreach (self::LIMIT_STEPS as $resolution) {
+            $remaining = (int) floor($deadline - microtime(true));
+
+            if ($remaining < 5) {
+                throw new PdfToolException(
+                    'timeout',
+                    'Não houve tempo para compactar o PDF até o tamanho máximo.',
+                    504
+                );
+            }
+
+            $attempt = dirname($inputFile) . '/compactado-' . $resolution . '.pdf';
+
+            $this->compressToResolution($inputFile, $attempt, $resolution, $remaining);
+
+            // Só a tentativa atual fica no workspace (em memória).
+            if ($previous !== null) {
+                @unlink($previous);
+            }
+
+            $previous = $attempt;
+            $size     = PdfFile::size($attempt);
+            $smallest = min($smallest, $size);
+
+            if ($size <= $maxBytes) {
+                return [$attempt, $resolution];
+            }
+        }
+
+        throw new PdfToolException(
+            'size_limit_exceeded',
+            sprintf(
+                'Mesmo com a compactação máxima (72 dpi) o PDF ficou com %s, acima do limite de %s.',
+                self::megabytes($smallest),
+                self::megabytes($maxBytes)
+            ),
+            422,
+            ['max_bytes' => $maxBytes, 'smallest_bytes' => $smallest]
+        );
+    }
+
+    /**
      * Reduz as imagens para no máximo $resolution dpi.
      *
      * @param ?int $timeoutSeconds limite desta execução (menor que o padrão)
@@ -43,20 +117,7 @@ final class PdfCompress
         ?int $timeoutSeconds = null
     ): void {
         PdfFile::assertValidInput($inputFile);
-
-        $outputDirectory = dirname($outputFile);
-
-        if (!is_dir($outputDirectory)) {
-            throw new RuntimeException(
-                "Diretório de saída não existe: {$outputDirectory}"
-            );
-        }
-
-        if (realpath($inputFile) === realpath($outputFile)) {
-            throw new InvalidArgumentException(
-                'O arquivo de entrada e o arquivo de saída devem ser diferentes.'
-            );
-        }
+        PdfFile::assertOutput($outputFile, [$inputFile]);
 
         $command = [
             $this->process->ghostscript(),
@@ -95,11 +156,7 @@ final class PdfCompress
 
         $this->assertInputWasRead($output);
 
-        if (!is_file($outputFile) || filesize($outputFile) === 0) {
-            throw new RuntimeException(
-                'O PDF compactado não foi criado corretamente.'
-            );
-        }
+        PdfFile::assertCreated($outputFile, 'O PDF compactado não foi criado corretamente.');
     }
 
     /**
@@ -126,5 +183,10 @@ final class PdfCompress
                 ['indices' => [0]]
             );
         }
+    }
+
+    private static function megabytes(int $bytes): string
+    {
+        return number_format($bytes / 1048576, 2, ',', '.') . ' MB';
     }
 }

@@ -56,13 +56,16 @@ final class PdfSignatureNotice
      * assinatura digital. Senha só para PDFs que exigem senha para abrir;
      * a cópia sai sem criptografia.
      *
+     * $text: texto do chamador para a faixa, no lugar do aviso padrão
+     * (vazio = padrão).
+     *
      * @return int Número de assinaturas encontradas. 0 = PDF sem
      *             assinatura; nada é gravado.
      */
     public function apply(string $inputFile, string $outputFile, string $password = '', string $text = ''): int
     {
         $workDirectory = dirname($outputFile);
-        $passwordArgs  = $password === '' ? [] : ['--password=' . $password];
+        $text          = self::callerText($text);
 
         $jsonFile   = $outputFile . '.json';
         $updateFile = $outputFile . '.update.json';
@@ -81,8 +84,7 @@ final class PdfSignatureNotice
 
             $this->process->runQpdf(
                 [
-                    $inputFile,
-                    ...$passwordArgs,
+                    ...PdfProcess::inputArguments($inputFile, $password),
                     '--decrypt',
                     '--update-from-json=' . $updateFile,
                     $outputFile,
@@ -95,11 +97,15 @@ final class PdfSignatureNotice
             @unlink($updateFile);
         }
 
-        if (!is_file($outputFile) || filesize($outputFile) === 0) {
-            throw new RuntimeException('A cópia com o aviso de assinatura não foi criada.');
-        }
+        PdfFile::assertCreated($outputFile, 'A cópia com o aviso de assinatura não foi criada.');
 
         return count($signatures);
+    }
+
+    /** Texto do chamador numa linha só, sem controles, com até 300 caracteres. */
+    private static function callerText(string $text): string
+    {
+        return trim(mb_substr(preg_replace('/[\x00-\x1F\x7F]+/', ' ', $text) ?? '', 0, 300));
     }
 
     /**
@@ -144,10 +150,8 @@ final class PdfSignatureNotice
     /** @return array{0: PdfObjects, 1: array, 2: array, 3: array} [objetos, páginas, widgets, assinaturas] */
     private function read(string $inputFile, string $jsonFile, string $password): array
     {
-        $passwordArgs = $password === '' ? [] : ['--password=' . $password];
-
         $this->process->runQpdf(
-            [$inputFile, ...$passwordArgs, '--json-output', '--json-stream-data=none', $jsonFile],
+            [...PdfProcess::inputArguments($inputFile, $password), '--json-output', '--json-stream-data=none', $jsonFile],
             dirname($jsonFile),
             allowWarnings: true
         );

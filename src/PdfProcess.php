@@ -112,7 +112,7 @@ final class PdfProcess
     public function pageCount(string $file, string $workDirectory, string $password = ''): int
     {
         $output = $this->runQpdf(
-            [$file, ...($password === '' ? [] : ['--password=' . $password]), '--show-npages'],
+            [...self::inputArguments($file, $password), '--show-npages'],
             $workDirectory,
             allowWarnings: true
         );
@@ -120,6 +120,36 @@ final class PdfProcess
         preg_match('/(\d+)\s*$/', $output, $match);
 
         return (int) ($match[1] ?? 0);
+    }
+
+    /**
+     * Argumentos do qpdf para um arquivo de entrada e a senha que o abre
+     * (vazia = nenhuma). Só para runQpdf(): a senha não pode ir na linha
+     * de comando.
+     *
+     * @return list<string>
+     */
+    public static function inputArguments(string $file, string $password = ''): array
+    {
+        return $password === '' ? [$file] : [$file, '--password=' . $password];
+    }
+
+    /**
+     * Senha com que o PDF deve ser aberto.
+     *
+     * Num PDF que abre sem senha (inclusive só com senha de proprietário)
+     * a senha informada é ignorada: uma senha errada faria o qpdf falhar
+     * à toa.
+     *
+     * @return ?string '' = não precisa; null = precisa e não foi informada
+     */
+    public function openingPassword(string $file, string $password): ?string
+    {
+        if (!$this->passwordRequired($file)) {
+            return '';
+        }
+
+        return $password === '' ? null : $password;
     }
 
     public function ghostscript(): string
@@ -137,15 +167,7 @@ final class PdfProcess
      */
     public function passwordRequired(string $file): bool
     {
-        [$exitCode, $output] = $this->execute(
-            [$this->qpdf, '--requires-password', $file]
-        );
-
-        return match ($exitCode) {
-            0       => true,
-            2, 3    => false,
-            default => throw new PdfProcessException($exitCode, $output),
-        };
+        return $this->ask('--requires-password', $file, [2, 3]);
     }
 
     /**
@@ -157,14 +179,22 @@ final class PdfProcess
      */
     public function isEncrypted(string $file): bool
     {
-        [$exitCode, $output] = $this->execute(
-            [$this->qpdf, '--is-encrypted', $file]
-        );
+        return $this->ask('--is-encrypted', $file, [2]);
+    }
 
-        return match ($exitCode) {
-            0       => true,
-            2       => false,
-            default => throw new PdfProcessException($exitCode, $output),
+    /**
+     * Pergunta ao qpdf, que responde pelo exit code: 0 = sim.
+     *
+     * @param list<int> $no exit codes que significam "não"
+     */
+    private function ask(string $question, string $file, array $no): bool
+    {
+        [$exitCode, $output] = $this->execute([$this->qpdf, $question, $file]);
+
+        return match (true) {
+            $exitCode === 0                => true,
+            in_array($exitCode, $no, true) => false,
+            default                        => throw new PdfProcessException($exitCode, $output),
         };
     }
 

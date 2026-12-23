@@ -19,4 +19,19 @@ class PdfToolException extends RuntimeException
     ) {
         parent::__construct($message);
     }
+
+    /**
+     * O mesmo erro, apontando os arquivos da lista que o causaram.
+     *
+     * @param list<int> $indices
+     */
+    public function withIndices(array $indices): self
+    {
+        return new self(
+            $this->errorCode,
+            $this->getMessage(),
+            $this->httpStatus,
+            $this->details + ['indices' => $indices]
+        );
+    }
 }

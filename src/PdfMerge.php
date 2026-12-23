@@ -27,13 +27,7 @@ final class PdfMerge
             PdfFile::assertValidInput($inputFile);
         }
 
-        $outputDirectory = dirname($outputFile);
-
-        if (!is_dir($outputDirectory)) {
-            throw new RuntimeException(
-                "Diretório de saída não existe: {$outputDirectory}"
-            );
-        }
+        PdfFile::assertOutput($outputFile, $inputFiles);
 
         $arguments = [
             '--empty',
@@ -42,22 +36,14 @@ final class PdfMerge
 
         foreach ($inputFiles as $inputFile) {
             // Dentro de --pages: arquivo primeiro, depois --password
-            $arguments[] = $inputFile;
-
-            if (isset($passwords[$inputFile]) && $passwords[$inputFile] !== '') {
-                $arguments[] = '--password=' . $passwords[$inputFile];
-            }
+            array_push($arguments, ...PdfProcess::inputArguments($inputFile, $passwords[$inputFile] ?? ''));
         }
 
         $arguments[] = '--';
         $arguments[] = $outputFile;
 
-        $this->process->runQpdf($arguments, $outputDirectory, allowWarnings: true);
+        $this->process->runQpdf($arguments, dirname($outputFile), allowWarnings: true);
 
-        if (!is_file($outputFile) || filesize($outputFile) === 0) {
-            throw new RuntimeException(
-                'O PDF resultante não foi criado corretamente.'
-            );
-        }
+        PdfFile::assertCreated($outputFile, 'O PDF resultante não foi criado corretamente.');
     }
 }

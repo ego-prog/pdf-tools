@@ -3,7 +3,7 @@
 declare(strict_types=1);
 
 /**
- * Verificações de arquivo PDF compartilhadas pelo upload e pelas operações.
+ * Verificações de arquivo compartilhadas pelo upload e pelas operações.
  */
 final class PdfFile
 {
@@ -19,16 +19,7 @@ final class PdfFile
      */
     public static function hasPdfHeader(string $path): bool
     {
-        $handle = @fopen($path, 'rb');
-
-        if ($handle === false) {
-            return false;
-        }
-
-        $start = fread($handle, self::HEADER_SEARCH_BYTES);
-        fclose($handle);
-
-        return is_string($start) && str_contains($start, '%PDF-');
+        return str_contains((string) self::start($path, self::HEADER_SEARCH_BYTES), '%PDF-');
     }
 
     /**
@@ -36,14 +27,11 @@ final class PdfFile
      */
     public static function kind(string $path): ?string
     {
-        $handle = @fopen($path, 'rb');
+        $start = self::start($path, 8);
 
-        if ($handle === false) {
+        if ($start === null) {
             return null;
         }
-
-        $start = (string) fread($handle, 8);
-        fclose($handle);
 
         return match (true) {
             str_starts_with($start, "\xFF\xD8\xFF")        => 'jpeg',
@@ -78,5 +66,59 @@ final class PdfFile
                 "O arquivo não é um PDF válido: {$path}"
             );
         }
+    }
+
+    /** Tamanho atual do arquivo, em bytes (sem o cache do PHP). */
+    public static function size(string $path): int
+    {
+        clearstatcache(true, $path);
+
+        return (int) filesize($path);
+    }
+
+    /**
+     * Garante que a ferramenta externa pode gravar a saída: a pasta existe
+     * e nenhuma entrada seria sobrescrita.
+     *
+     * @param list<string> $inputFiles
+     */
+    public static function assertOutput(string $outputFile, array $inputFiles): void
+    {
+        $directory = dirname($outputFile);
+
+        if (!is_dir($directory)) {
+            throw new RuntimeException("Diretório de saída não existe: {$directory}");
+        }
+
+        $output = realpath($outputFile);
+
+        if ($output !== false && in_array($output, array_map('realpath', $inputFiles), true)) {
+            throw new InvalidArgumentException(
+                'O arquivo de entrada e o arquivo de saída devem ser diferentes.'
+            );
+        }
+    }
+
+    /** Confere que a ferramenta externa gravou mesmo o arquivo. */
+    public static function assertCreated(string $path, string $message): void
+    {
+        if (!is_file($path) || self::size($path) === 0) {
+            throw new RuntimeException($message);
+        }
+    }
+
+    /** Primeiros bytes do arquivo; null se não puder ser aberto. */
+    private static function start(string $path, int $bytes): ?string
+    {
+        $handle = @fopen($path, 'rb');
+
+        if ($handle === false) {
+            return null;
+        }
+
+        $start = (string) fread($handle, $bytes);
+        fclose($handle);
+
+        return $start;
     }
 }

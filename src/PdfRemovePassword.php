@@ -14,39 +14,18 @@ final class PdfRemovePassword
         string $password = ''
     ): void {
         PdfFile::assertValidInput($inputFile);
-
-        $outputDirectory = dirname($outputFile);
-
-        if (!is_dir($outputDirectory)) {
-            throw new RuntimeException(
-                "Diretório de saída não existe: {$outputDirectory}"
-            );
-        }
-
-        if (realpath($inputFile) === realpath($outputFile)) {
-            throw new InvalidArgumentException(
-                'O arquivo de entrada e o arquivo de saída devem ser diferentes.'
-            );
-        }
+        PdfFile::assertOutput($outputFile, [$inputFile]);
 
         // Senha vazia: PDF só com senha de proprietário, que o qpdf
         // descriptografa sem precisar dela.
-        $arguments = $password !== ''
-            ? ['--password=' . $password]
-            : [];
-
-        $arguments[] = '--decrypt';
-        $arguments[] = $inputFile;
-        $arguments[] = $outputFile;
-
         // allowWarnings: true — qpdf pode retornar exit 3 para warnings
         // que não impedem a descriptografia.
-        $this->process->runQpdf($arguments, $outputDirectory, allowWarnings: true);
+        $this->process->runQpdf(
+            [...PdfProcess::inputArguments($inputFile, $password), '--decrypt', $outputFile],
+            dirname($outputFile),
+            allowWarnings: true
+        );
 
-        if (!is_file($outputFile) || filesize($outputFile) === 0) {
-            throw new RuntimeException(
-                'O PDF sem senha não foi criado corretamente.'
-            );
-        }
+        PdfFile::assertCreated($outputFile, 'O PDF sem senha não foi criado corretamente.');
     }
 }
