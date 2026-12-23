@@ -373,6 +373,14 @@ final class PdfService
 
         // Se o PDF não é criptografado, não há nada a remover.
         if (!$this->process->isEncrypted($inputFile)) {
+            // O qpdf também responde "não criptografado" para um arquivo
+            // ilegível: confere antes de dizer que não há senha.
+            try {
+                $this->process->pageCount($inputFile, $workspace);
+            } catch (PdfProcessException $exception) {
+                throw $this->translateQpdfFailure($exception, [$inputFile]);
+            }
+
             throw new PdfToolException(
                 'no_password',
                 'Este PDF não possui senha para remover.'
@@ -441,10 +449,7 @@ final class PdfService
         $rotatedFile  = $workspace . '/girado.pdf';
 
         try {
-            $output = $this->process->runQpdf([$inputFile, ...$passwordArgs, '--show-npages'], $workspace, allowWarnings: true);
-            preg_match('/(\d+)\s*$/', $output, $match);
-
-            $range = self::pageRange($pages, (int) ($match[1] ?? 0));
+            $range = self::pageRange($pages, $this->process->pageCount($inputFile, $workspace, $password));
 
             $this->process->runQpdf(
                 [$inputFile, ...$passwordArgs, '--rotate=+' . $angle . ':' . $range, $rotatedFile],

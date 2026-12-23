@@ -549,6 +549,11 @@ try {
     $r = $api('merge', ['pdf[0]' => new CURLFile($plain), 'pdf[1]' => new CURLFile($plainEncrypted), 'password[1]' => 'abc']);
     check('password[1] sozinho vale para o segundo arquivo', $r['status'] === 200, $r['status'] . ' ' . substr($r['body'], 0, 200));
 
+    $corrupt = $data . '/corrompido.pdf';
+    file_put_contents($corrupt, "%PDF-1.7\nlixo");
+    $r = $api('remove-password', ['pdf' => new CURLFile($corrupt)]);
+    check('remove-password em PDF corrompido → 422 invalid_pdf', $r['status'] === 422 && ($r['error']['error'] ?? '') === 'invalid_pdf', $r['body']);
+
     check('workspace limpo', glob($work . '/*') === []);
 } finally {
     proc_terminate($server);

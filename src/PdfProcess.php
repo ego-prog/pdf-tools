@@ -105,6 +105,23 @@ final class PdfProcess
         }
     }
 
+    /**
+     * Número de páginas. Falha (PdfProcessException) se o PDF estiver
+     * ilegível.
+     */
+    public function pageCount(string $file, string $workDirectory, string $password = ''): int
+    {
+        $output = $this->runQpdf(
+            [$file, ...($password === '' ? [] : ['--password=' . $password]), '--show-npages'],
+            $workDirectory,
+            allowWarnings: true
+        );
+
+        preg_match('/(\d+)\s*$/', $output, $match);
+
+        return (int) ($match[1] ?? 0);
+    }
+
     public function ghostscript(): string
     {
         return $this->ghostscript;
