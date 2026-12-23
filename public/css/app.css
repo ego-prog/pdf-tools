@@ -114,11 +114,6 @@ h1 {
     color: #666;
 }
 
-.single-password-options input.required {
-    border-color: #b00020;
-    box-shadow: 0 0 0 2px rgba(176, 0, 32, 0.15);
-}
-
 /* Lista de arquivos */
 .file-list {
     margin-top: 24px;
@@ -133,7 +128,6 @@ h1 {
     border: 1px solid #ddd;
     border-radius: 6px;
     background: #fafafa;
-    cursor: grab;
     transition: border-color .2s, background .2s;
 }
 
@@ -166,7 +160,8 @@ h1 {
     border-radius: 4px;
 }
 
-.password.required {
+.password.required,
+.single-password-options input.required {
     border-color: #b00020;
     box-shadow: 0 0 0 2px rgba(176, 0, 32, 0.15);
 }

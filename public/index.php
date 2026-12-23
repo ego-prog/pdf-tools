@@ -27,7 +27,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET') {
         <meta name="viewport" content="width=device-width, initial-scale=1.0">
         <title>PDF Tools</title>
 
-        <link rel="stylesheet" href="css/app.css">
+        <link rel="stylesheet" href="css/app.css?v=<?= filemtime(__DIR__ . '/css/app.css') ?>">
     </head>
 
     <body>
@@ -42,42 +42,42 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET') {
                     <button
                         type="button"
                         class="tool-button active"
-                        id="mergeTool">
+                        data-operation="merge">
                         Unir PDFs
                     </button>
 
                     <button
                         type="button"
                         class="tool-button"
-                        id="imageTool">
+                        data-operation="image_to_pdf">
                         Imagem para PDF
                     </button>
 
                     <button
                         type="button"
                         class="tool-button"
-                        id="compressTool">
+                        data-operation="compress">
                         Compactar PDF
                     </button>
 
                     <button
                         type="button"
                         class="tool-button"
-                        id="removeTool">
+                        data-operation="remove_password">
                         Remover senha
                     </button>
 
                     <button
                         type="button"
                         class="tool-button"
-                        id="rotateTool">
+                        data-operation="rotate">
                         Girar páginas
                     </button>
 
                     <button
                         type="button"
                         class="tool-button"
-                        id="infoTool">
+                        data-operation="info">
                         Informações
                     </button>
                 </div>
@@ -212,7 +212,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET') {
             </section>
         </main>
 
-        <script src="js/app.js"></script>
+        <script src="js/app.js?v=<?= filemtime(__DIR__ . '/js/app.js') ?>"></script>
 
     </body>
 

@@ -1,66 +1,133 @@
-const fileInput = document.getElementById('fileInput');
-const dropzone = document.getElementById('dropzone');
-const fileList = document.getElementById('fileList');
+const byId = id => document.getElementById(id);
 
-const mergeTool = document.getElementById('mergeTool');
-const imageTool = document.getElementById('imageTool');
-const compressTool = document.getElementById('compressTool');
-const removeTool = document.getElementById('removeTool');
-const infoTool = document.getElementById('infoTool');
-const rotateTool = document.getElementById('rotateTool');
-const rotateOptions = document.getElementById('rotateOptions');
-const rotateAngle = document.getElementById('rotateAngle');
-const rotatePages = document.getElementById('rotatePages');
-const infoResult = document.getElementById('infoResult');
+const fileInput = byId('fileInput');
+const dropzone = byId('dropzone');
+const fileList = byId('fileList');
+const toolButtons = document.querySelectorAll('.tool-button');
 
-const mergeButton = document.getElementById('mergeButton');
-const clearButton = document.getElementById('clearButton');
+const rotateOptions = byId('rotateOptions');
+const rotateAngle = byId('rotateAngle');
+const rotatePages = byId('rotatePages');
+const infoResult = byId('infoResult');
 
-const compressionOptions = document.getElementById('compressionOptions');
-const compressionLevel = document.getElementById('compressionLevel');
+const mergeButton = byId('mergeButton');
+const clearButton = byId('clearButton');
 
-const sizeOptions = document.getElementById('sizeOptions');
-const maxSize = document.getElementById('maxSize');
+const compressionOptions = byId('compressionOptions');
+const compressionLevel = byId('compressionLevel');
 
-const singlePasswordOptions = document.getElementById('singlePasswordOptions');
-const singlePassword = document.getElementById('singlePassword');
+const sizeOptions = byId('sizeOptions');
+const maxSize = byId('maxSize');
 
-const dropzoneTitle = document.getElementById('dropzoneTitle');
-const dropzoneText = document.getElementById('dropzoneText');
+const singlePasswordOptions = byId('singlePasswordOptions');
+const singlePassword = byId('singlePassword');
 
-const message = document.getElementById('message');
+const dropzoneTitle = byId('dropzoneTitle');
+const dropzoneText = byId('dropzoneText');
+
+const message = byId('message');
+
+const PDF = { types: ['application/pdf'], accept: 'application/pdf,.pdf' };
+const IMAGE = { types: ['image/jpeg', 'image/png'], accept: 'image/jpeg,image/png,.jpg,.jpeg,.png' };
+
+const ONE_PDF = {
+    accepts: [PDF],
+    title: 'Selecione um arquivo PDF',
+    text: 'Clique aqui ou arraste um PDF para esta área.',
+};
+
+/* ------------------------------------------------------------
+ * O que cada ferramenta tem de próprio. O restante da tela só lê daqui.
+ *
+ *   list       lista ordenável de arquivos (senão, um arquivo só)
+ *   minFiles   arquivos necessários para enviar
+ *   fileField  nome do campo dos arquivos no envio
+ *   passwords  senha em cada PDF da lista
+ *   maxSize    aceita tamanho máximo
+ *   options    painel de opções próprias
+ *   fields     campos próprios do envio
+ *   respond    o que fazer com a resposta (padrão: baixar o PDF)
+ * ---------------------------------------------------------- */
+const TOOLS = {
+    merge: {
+        list: true,
+        minFiles: 2,
+        fileField: 'pdf[]',
+        passwords: true,
+        maxSize: true,
+        accepts: [PDF, IMAGE],
+        title: 'Selecione os arquivos PDF ou imagens',
+        text: 'Clique aqui ou arraste os arquivos para esta área. ' +
+            'Imagens JPG e PNG entram como uma página cada.',
+        button: 'Unir PDFs',
+        progress: 'Processando PDFs...',
+        success: 'PDF criado com sucesso.',
+        skipped: 'Só PDFs e imagens JPG ou PNG podem ser unidos; os demais foram ignorados.',
+    },
+    image_to_pdf: {
+        list: true,
+        minFiles: 1,
+        fileField: 'image[]',
+        maxSize: true,
+        accepts: [IMAGE],
+        title: 'Selecione as imagens',
+        text: 'Clique aqui ou arraste imagens JPG ou PNG. ' +
+            'Cada imagem vira uma página A4 do PDF.',
+        button: 'Converter em PDF',
+        progress: 'Convertendo imagens...',
+        success: 'PDF criado com sucesso.',
+        skipped: 'Só imagens JPG ou PNG podem ser convertidas; as demais foram ignoradas.',
+    },
+    compress: {
+        ...ONE_PDF,
+        maxSize: true,
+        options: compressionOptions,
+        fields: () => ({ level: compressionLevel.value }),
+        button: 'Compactar PDF',
+        progress: 'Compactando PDF...',
+        success: 'PDF compactado com sucesso.',
+    },
+    remove_password: {
+        ...ONE_PDF,
+        title: 'Selecione um arquivo PDF protegido',
+        button: 'Remover senha',
+        progress: 'Removendo senha...',
+        success: 'Senha removida com sucesso.',
+    },
+    rotate: {
+        ...ONE_PDF,
+        options: rotateOptions,
+        fields: () => ({ angle: rotateAngle.value, pages: rotatePages.value }),
+        button: 'Girar páginas',
+        progress: 'Girando páginas...',
+        success: 'Páginas giradas com sucesso.',
+    },
+    info: {
+        ...ONE_PDF,
+        text: 'Mostra páginas, tamanho, senha e assinaturas, sem alterar o arquivo.',
+        button: 'Ver informações',
+        progress: 'Lendo o PDF...',
+        respond: async response => {
+            showInfo(await response.json());
+            clearMessage();
+        },
+    },
+};
 
 let files = [];
 let operation = 'merge';
-
-const PDF_TYPES = ['application/pdf'];
-const IMAGE_TYPES = ['image/jpeg', 'image/png'];
-
-// Unir e Imagem para PDF trabalham com uma lista ordenável de arquivos.
-function isList() {
-    return operation === 'merge' || operation === 'image_to_pdf';
-}
+let tool = TOOLS[operation];
 
 function acceptedTypes() {
-    if (operation === 'merge') {
-        return [...PDF_TYPES, ...IMAGE_TYPES];
-    }
-
-    return operation === 'image_to_pdf' ? IMAGE_TYPES : PDF_TYPES;
+    return tool.accepts.flatMap(kind => kind.types);
 }
 
 function isImage(file) {
-    return IMAGE_TYPES.includes(file.type);
-}
-
-function minimumFiles() {
-    return operation === 'merge' ? 2 : 1;
+    return IMAGE.types.includes(file.type);
 }
 
 function updateSubmit() {
-    mergeButton.disabled = isList()
-        ? files.length < minimumFiles()
-        : files.length !== 1;
+    mergeButton.disabled = files.length < (tool.minFiles ?? 1);
 }
 
 /* ------------------------------------------------------------
@@ -68,69 +135,29 @@ function updateSubmit() {
  * ---------------------------------------------------------- */
 function setOperation(newOperation) {
     operation = newOperation;
+    tool = TOOLS[operation];
 
-    const isMerge = operation === 'merge';
-    const isImages = operation === 'image_to_pdf';
-    const isCompress = operation === 'compress';
-    const isRemove = operation === 'remove_password';
-    const isInfo = operation === 'info';
-    const isRotate = operation === 'rotate';
+    toolButtons.forEach(button => {
+        button.classList.toggle('active', button.dataset.operation === operation);
+    });
 
-    rotateTool.classList.toggle('active', isRotate);
-    rotateOptions.hidden = !isRotate;
-
-    infoTool.classList.toggle('active', isInfo);
-    infoResult.hidden = true;
-    mergeTool.classList.toggle('active', isMerge);
-    imageTool.classList.toggle('active', isImages);
-    compressTool.classList.toggle('active', isCompress);
-    removeTool.classList.toggle('active', isRemove);
-
-    compressionOptions.hidden = !isCompress;
-    sizeOptions.hidden = !(isList() || isCompress);
-    updateLevel();
-    singlePasswordOptions.hidden = isList();
-
-    fileInput.multiple = isList();
-    fileInput.accept = isMerge
-        ? 'application/pdf,.pdf,image/jpeg,image/png,.jpg,.jpeg,.png'
-        : isImages
-            ? 'image/jpeg,image/png,.jpg,.jpeg,.png'
-            : 'application/pdf,.pdf';
-
-    if (isMerge) {
-        dropzoneTitle.textContent = 'Selecione os arquivos PDF ou imagens';
-        dropzoneText.textContent =
-            'Clique aqui ou arraste os arquivos para esta área. ' +
-            'Imagens JPG e PNG entram como uma página cada.';
-        mergeButton.textContent = 'Unir PDFs';
-    } else if (isImages) {
-        dropzoneTitle.textContent = 'Selecione as imagens';
-        dropzoneText.textContent =
-            'Clique aqui ou arraste imagens JPG ou PNG. ' +
-            'Cada imagem vira uma página A4 do PDF.';
-        mergeButton.textContent = 'Converter em PDF';
-    } else if (isCompress) {
-        dropzoneTitle.textContent = 'Selecione um arquivo PDF';
-        dropzoneText.textContent =
-            'Clique aqui ou arraste um PDF para esta área.';
-        mergeButton.textContent = 'Compactar PDF';
-    } else if (isRotate) {
-        dropzoneTitle.textContent = 'Selecione um arquivo PDF';
-        dropzoneText.textContent =
-            'Clique aqui ou arraste um PDF para esta área.';
-        mergeButton.textContent = 'Girar páginas';
-    } else if (isInfo) {
-        dropzoneTitle.textContent = 'Selecione um arquivo PDF';
-        dropzoneText.textContent =
-            'Mostra páginas, tamanho, senha e assinaturas, sem alterar o arquivo.';
-        mergeButton.textContent = 'Ver informações';
-    } else {
-        dropzoneTitle.textContent = 'Selecione um arquivo PDF protegido';
-        dropzoneText.textContent =
-            'Clique aqui ou arraste um PDF para esta área.';
-        mergeButton.textContent = 'Remover senha';
+    for (const { options } of Object.values(TOOLS)) {
+        if (options) {
+            options.hidden = options !== tool.options;
+        }
     }
+
+    infoResult.hidden = true;
+    sizeOptions.hidden = !tool.maxSize;
+    updateLevel();
+    singlePasswordOptions.hidden = Boolean(tool.list);
+
+    fileInput.multiple = Boolean(tool.list);
+    fileInput.accept = tool.accepts.map(kind => kind.accept).join(',');
+
+    dropzoneTitle.textContent = tool.title;
+    dropzoneText.textContent = tool.text;
+    mergeButton.textContent = tool.button;
 
     singlePassword.value = '';
     files = [];
@@ -146,12 +173,9 @@ function updateLevel() {
 
 maxSize.addEventListener('input', updateLevel);
 
-mergeTool.addEventListener('click', () => setOperation('merge'));
-imageTool.addEventListener('click', () => setOperation('image_to_pdf'));
-compressTool.addEventListener('click', () => setOperation('compress'));
-removeTool.addEventListener('click', () => setOperation('remove_password'));
-infoTool.addEventListener('click', () => setOperation('info'));
-rotateTool.addEventListener('click', () => setOperation('rotate'));
+toolButtons.forEach(button => {
+    button.addEventListener('click', () => setOperation(button.dataset.operation));
+});
 
 /* ------------------------------------------------------------
  * Informações do PDF
@@ -232,10 +256,10 @@ function clearMessage() {
  * Adicionar arquivos
  * ---------------------------------------------------------- */
 function addFiles(selectedFiles) {
-    if (!isList()) {
+    if (!tool.list) {
         const file = selectedFiles[0];
 
-        if (!file || file.type !== 'application/pdf') {
+        if (!file || !acceptedTypes().includes(file.type)) {
             showMessage('Selecione um arquivo PDF.', 'error');
             return;
         }
@@ -269,12 +293,7 @@ function addFiles(selectedFiles) {
     renderFiles();
 
     if (skipped > 0) {
-        showMessage(
-            operation === 'merge'
-                ? 'Só PDFs e imagens JPG ou PNG podem ser unidos; os demais foram ignorados.'
-                : 'Só imagens JPG ou PNG podem ser convertidas; as demais foram ignoradas.',
-            'error'
-        );
+        showMessage(tool.skipped, 'error');
     } else {
         clearMessage();
     }
@@ -301,12 +320,12 @@ function renderFiles() {
         const element = document.createElement('div');
 
         element.className = 'file-item';
-        element.draggable = isList();
-        const withPassword = operation === 'merge' && !isImage(item.file);
+        element.draggable = Boolean(tool.list);
+        const withPassword = tool.passwords && !isImage(item.file);
 
         element.innerHTML = `
             ${
-                isList()
+                tool.list
                     ? '<span class="drag-handle">☰</span>'
                     : ''
             }
@@ -351,7 +370,7 @@ function renderFiles() {
             });
         }
 
-        if (isList()) {
+        if (tool.list) {
             element.addEventListener('dragstart', event => {
                 event.dataTransfer.setData('text/plain', String(index));
                 event.dataTransfer.effectAllowed = 'move';
@@ -436,6 +455,15 @@ function highlightSinglePasswordRequired() {
     singlePassword.focus();
 }
 
+// Destaca o que precisa de senha: os arquivos da lista ou o campo único.
+function highlightPassword(indices) {
+    if (tool.list) {
+        highlightPasswordRequired(indices);
+    } else {
+        highlightSinglePasswordRequired();
+    }
+}
+
 function clearPasswordHighlights() {
     fileList.querySelectorAll('.needs-password').forEach(el => {
         el.classList.remove('needs-password');
@@ -516,68 +544,119 @@ function resultNotes(response) {
 /* ------------------------------------------------------------
  * Envio
  * ---------------------------------------------------------- */
-mergeButton.addEventListener('click', async () => {
-    if (files.length === 0) {
-        return;
+
+// Tamanho máximo em bytes; null = sem limite. Lança erro se for inválido.
+function maxBytes() {
+    if (!tool.maxSize || maxSize.value.trim() === '') {
+        return null;
     }
 
-    if (operation === 'merge' && files.length < 2) {
-        showMessage('É necessário selecionar pelo menos dois arquivos.', 'error');
-        return;
+    const megabytes = Number(maxSize.value.replace(',', '.'));
+
+    if (!Number.isFinite(megabytes) || megabytes <= 0) {
+        throw new Error('Informe um tamanho máximo maior que zero.');
     }
 
+    return Math.floor(megabytes * 1024 * 1024);
+}
+
+function buildForm() {
     const formData = new FormData();
 
     formData.append('operation', operation);
 
-    if (isList()) {
+    if (tool.list) {
         for (const item of files) {
-            if (operation === 'merge') {
-                formData.append('pdf[]', item.file);
+            formData.append(tool.fileField, item.file);
+
+            if (tool.passwords) {
                 formData.append('password[]', item.password);
-            } else {
-                formData.append('image[]', item.file);
             }
         }
-
     } else {
         formData.append('pdf', files[0].file);
         formData.append('password', singlePassword.value);
 
-        if (operation === 'compress') {
-            formData.append('level', compressionLevel.value);
-        }
-
-        if (operation === 'rotate') {
-            formData.append('angle', rotateAngle.value);
-            formData.append('pages', rotatePages.value);
+        for (const [name, value] of Object.entries(tool.fields?.() ?? {})) {
+            formData.append(name, value);
         }
     }
 
-    if (!sizeOptions.hidden && maxSize.value.trim() !== '') {
-        const megabytes = Number(maxSize.value.replace(',', '.'));
+    const limit = maxBytes();
 
-        if (!Number.isFinite(megabytes) || megabytes <= 0) {
-            showMessage('Informe um tamanho máximo maior que zero.', 'error');
-            return;
-        }
+    if (limit !== null) {
+        formData.append('max_bytes', String(limit));
+    }
 
-        formData.append('max_bytes', String(Math.floor(megabytes * 1024 * 1024)));
+    return formData;
+}
+
+// Mostra o erro que veio do servidor.
+async function showFailure(response) {
+    const contentType = response.headers.get('content-type') || '';
+
+    if (!contentType.includes('application/json')) {
+        throw new Error(await response.text());
+    }
+
+    const data = await response.json();
+
+    if (data.error === 'password_required') {
+        highlightPassword(data.indices || []);
+        showMessage(
+            tool.list
+                ? 'Os arquivos destacados precisam de senha. Preencha os campos e tente novamente.'
+                : 'Este PDF precisa de senha. Informe a senha e tente novamente.',
+            'error'
+        );
+        return;
+    }
+
+    if (data.error === 'invalid_password') {
+        highlightPassword(data.indices || []);
+    } else if (tool.list && Array.isArray(data.indices)) {
+        highlightPasswordRequired(data.indices);
+    }
+
+    showMessage(data.message || 'Erro desconhecido.', 'error');
+}
+
+// Resposta com o PDF: baixa e conta o que foi feito.
+async function download(response) {
+    const blob = await response.blob();
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+
+    link.href = url;
+    link.download = 'resultado.pdf';
+
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+
+    URL.revokeObjectURL(url);
+
+    showMessage([tool.success, ...resultNotes(response)].join(' '), 'success');
+}
+
+mergeButton.addEventListener('click', async () => {
+    if (files.length < (tool.minFiles ?? 1)) {
+        return;
+    }
+
+    let formData;
+
+    try {
+        formData = buildForm();
+    } catch (error) {
+        showMessage(error.message, 'error');
+        return;
     }
 
     mergeButton.disabled = true;
     clearButton.disabled = true;
 
-    const labels = {
-        merge: 'Processando PDFs...',
-        image_to_pdf: 'Convertendo imagens...',
-        compress: 'Compactando PDF...',
-        remove_password: 'Removendo senha...',
-        info: 'Lendo o PDF...',
-        rotate: 'Girando páginas...',
-    };
-
-    showMessage(labels[operation], 'info');
+    showMessage(tool.progress, 'info');
 
     try {
         const response = await fetch('', {
@@ -586,84 +665,11 @@ mergeButton.addEventListener('click', async () => {
         });
 
         if (!response.ok) {
-            const contentType = response.headers.get('content-type') || '';
-
-            if (contentType.includes('application/json')) {
-                const data = await response.json();
-
-                if (data.error === 'password_required') {
-                    if (isList()) {
-                        highlightPasswordRequired(data.indices || []);
-                        showMessage(
-                            'Os arquivos destacados precisam de senha. ' +
-                            'Preencha os campos e tente novamente.',
-                            'error'
-                        );
-                    } else {
-                        highlightSinglePasswordRequired();
-                        showMessage(
-                            'Este PDF precisa de senha. ' +
-                            'Informe a senha e tente novamente.',
-                            'error'
-                        );
-                    }
-                    return;
-                }
-
-                if (data.error === 'invalid_password') {
-                    if (isList()) {
-                        highlightPasswordRequired(data.indices || []);
-                    } else {
-                        highlightSinglePasswordRequired();
-                    }
-
-                    showMessage(data.message, 'error');
-                    return;
-                }
-
-                if (isList() && Array.isArray(data.indices)) {
-                    highlightPasswordRequired(data.indices);
-                }
-
-                throw new Error(data.message || 'Erro desconhecido.');
-            }
-
-            const error = await response.text();
-            throw new Error(error);
-        }
-
-        if (operation === 'info') {
-            showInfo(await response.json());
-            clearMessage();
-            clearPasswordHighlights();
+            await showFailure(response);
             return;
         }
 
-        const blob = await response.blob();
-        const url = URL.createObjectURL(blob);
-        const link = document.createElement('a');
-
-        link.href = url;
-        link.download = 'resultado.pdf';
-
-        document.body.appendChild(link);
-        link.click();
-        link.remove();
-
-        URL.revokeObjectURL(url);
-
-        const successLabels = {
-            merge: 'PDF criado com sucesso.',
-            image_to_pdf: 'PDF criado com sucesso.',
-            compress: 'PDF compactado com sucesso.',
-            remove_password: 'Senha removida com sucesso.',
-            rotate: 'Páginas giradas com sucesso.',
-        };
-
-        showMessage(
-            [successLabels[operation], ...resultNotes(response)].join(' '),
-            'success'
-        );
+        await (tool.respond ?? download)(response);
         clearPasswordHighlights();
     } catch (error) {
         showMessage(error.message || 'Erro ao processar o PDF.', 'error');
