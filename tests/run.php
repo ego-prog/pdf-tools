@@ -3,7 +3,8 @@
 declare(strict_types=1);
 
 /**
- * Testes de ponta a ponta da interface (POST /), com PDFs sintéticos.
+ * Testes de ponta a ponta da interface (POST /) e da API (/api/v1/), com
+ * PDFs sintéticos.
  *
  *   php tests/run.php
  *
@@ -32,8 +33,10 @@ $server = proc_open(
     [0 => ['pipe', 'r'], 1 => ['file', '/dev/null', 'w'], 2 => ['file', '/dev/null', 'w']],
     $pipes,
     null,
-    ['PDF_TOOLS_TMP' => $work] + getenv()
+    ['PDF_TOOLS_TMP' => $work, 'PDF_TOOLS_KEYS' => $tmp . '/chaves.json'] + getenv()
 );
+
+file_put_contents($tmp . '/chaves.json', json_encode(['testes' => hash('sha256', 'chave-de-teste')]));
 
 $failures = 0;
 $total    = 0;
@@ -51,15 +54,22 @@ function check(string $name, bool $ok, string $detail = ''): void
     echo ($ok ? '  ok    ' : '  FALHA ') . $name . ($ok || $detail === '' ? '' : " — {$detail}") . "\n";
 }
 
-/** @return array{status: int, headers: array<string, string>, body: string} */
-function post(int $port, array $fields): array
+/**
+ * $fields null = GET. Sem $path, a interface; com $key, o cabeçalho da API.
+ *
+ * @return array{status: int, headers: array<string, string>, body: string}
+ */
+function post(int $port, ?array $fields, string $path = '/', ?string $key = null): array
 {
     $headers = [];
-    $ch      = curl_init("http://127.0.0.1:{$port}/");
+    $ch      = curl_init("http://127.0.0.1:{$port}{$path}");
+
+    if ($fields !== null) {
+        curl_setopt_array($ch, [CURLOPT_POST => true, CURLOPT_POSTFIELDS => $fields]);
+    }
 
     curl_setopt_array($ch, [
-        CURLOPT_POST           => true,
-        CURLOPT_POSTFIELDS     => $fields,
+        CURLOPT_HTTPHEADER     => $key === null ? [] : ["Authorization: Bearer {$key}"],
         CURLOPT_RETURNTRANSFER => true,
         CURLOPT_TIMEOUT        => 300,
         CURLOPT_HEADERFUNCTION => function ($ch, string $line) use (&$headers): int {
@@ -484,6 +494,50 @@ try {
 
     [$status, $i] = $info($landscape);
     check('imagem → 400 invalid_pdf', $status === 400 && ($i['error'] ?? '') === 'invalid_pdf', json_encode($i));
+
+    // As chamadas do Tiro a Tiro (processo_pdf.php e pdf_senha.php).
+    echo "API v1\n";
+    $api = static function (string $route, ?array $fields = null, ?string $key = 'chave-de-teste') use ($port): array {
+        $r = post($port, $fields, '/api/v1/' . $route, $key);
+        $r['error'] = json_decode($r['body'], true) ?? [];
+
+        return $r;
+    };
+
+    $r = $api('health');
+    check('health com a chave', $r['status'] === 200 && $r['error'] === ['status' => 'ok', 'client' => 'testes'], $r['body']);
+
+    foreach ([null, 'errada'] as $key) {
+        $r = $api('merge', ['x' => '1'], $key);
+        check(($key ?? 'sem') . ' chave → 401', $r['status'] === 401 && ($r['error']['error'] ?? '') === 'unauthorized'
+            && ($r['headers']['www-authenticate'] ?? '') === 'Bearer', $r['body']);
+    }
+
+    $r = $api('nada', ['x' => '1']);
+    check('rota inexistente → 404', $r['status'] === 404 && ($r['error']['error'] ?? '') === 'not_found', $r['body']);
+    $r = $api('merge');
+    check('GET no merge → 405', $r['status'] === 405 && ($r['error']['error'] ?? '') === 'method_not_allowed', $r['body']);
+
+    $r = $api('merge', [
+        'pdf[0]' => new CURLFile($visible), 'password[0]' => '', 'notice[0]' => 'Texto do chamador',
+        'pdf[1]' => new CURLStringFile((string) file_get_contents($plain), 'parte.pdf', 'application/pdf'), 'password[1]' => '', 'notice[1]' => '',
+        'max_bytes' => (string) $limit,
+    ]);
+    check('merge com notice[] e max_bytes', $r['status'] === 200 && ($r['headers']['x-pdf-signed-documents'] ?? null) === '0'
+        && str_contains(pdfText(saveResult($data, $r)), 'Texto do chamador'), $r['status'] . ' ' . substr($r['body'], 0, 200));
+
+    $r = $api('info', ['pdf' => new CURLFile($encrypted), 'password' => '']);
+    check('info de PDF com senha', $r['status'] === 200 && ($r['error']['password_required'] ?? null) === true, $r['body']);
+
+    $r = $api('remove-password', ['pdf' => new CURLFile($plainEncrypted), 'password' => 'abc']);
+    check('remove-password devolve o PDF', $r['status'] === 200 && str_starts_with($r['body'], '%PDF'), substr($r['body'], 0, 200));
+    $r = $api('remove-password', ['pdf' => new CURLFile($plainEncrypted), 'password' => 'errada']);
+    check('remove-password com senha errada → 422', $r['status'] === 422 && ($r['error']['error'] ?? '') === 'invalid_password', $r['body']);
+
+    foreach (['image-to-pdf' => ['image[0]' => new CURLFile($landscape)], 'compress' => ['pdf' => new CURLFile($plain)], 'rotate' => ['pdf' => new CURLFile($plain), 'angle' => '90']] as $route => $fields) {
+        $r = $api($route, $fields);
+        check("{$route} pela API", $r['status'] === 200 && str_starts_with($r['body'], '%PDF'), substr($r['body'], 0, 200));
+    }
 
     check('workspace limpo', glob($work . '/*') === []);
 } finally {

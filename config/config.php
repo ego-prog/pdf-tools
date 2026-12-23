@@ -22,6 +22,7 @@ return [
     'api' => [
         // Hashes das chaves de API (fora do git). Gerencie com:
         // php bin/api-key.php add <cliente>
-        'keys_file' => __DIR__ . '/api-keys.json',
+        // PDF_TOOLS_KEYS: só para os testes (tests/run.php).
+        'keys_file' => getenv('PDF_TOOLS_KEYS') ?: __DIR__ . '/api-keys.json',
     ],
 ];
