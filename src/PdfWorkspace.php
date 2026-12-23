@@ -45,17 +45,6 @@ final class PdfWorkspace
         return $this->path;
     }
 
-    public function path(): string
-    {
-        if ($this->path === '') {
-            throw new RuntimeException(
-                'O workspace ainda não foi criado.'
-            );
-        }
-
-        return $this->path;
-    }
-
     /**
      * Remove o workspace temporário.
      *

@@ -110,7 +110,7 @@ final class PdfCompress
      *
      * @param ?int $timeoutSeconds limite desta execução (menor que o padrão)
      */
-    public function compressToResolution(
+    private function compressToResolution(
         string $inputFile,
         string $outputFile,
         int $resolution,

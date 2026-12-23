@@ -17,10 +17,8 @@ final class PdfResponse
      */
     public static function pdf(PdfResult $result, string $filename = 'resultado.pdf'): void
     {
-        clearstatcache(true, $result->path);
-
         header('Content-Type: application/pdf');
-        header('Content-Length: ' . filesize($result->path));
+        header('Content-Length: ' . PdfFile::size($result->path));
         header('Content-Disposition: attachment; filename="' . $filename . '"');
         header('Cache-Control: no-store');
         header('X-Pdf-Signed-Documents: ' . implode(',', $result->signedIndices));

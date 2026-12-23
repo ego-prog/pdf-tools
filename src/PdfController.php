@@ -21,19 +21,20 @@ final class PdfController
         }
     }
 
+    public static function has(string $operation): bool
+    {
+        return isset(self::operations()[$operation]);
+    }
+
     /**
-     * Processa uma operação a partir de $_POST/$_FILES e envia o PDF.
-     *
-     * @param string $operation merge | image_to_pdf | compress | remove_password | rotate | info
+     * Processa uma operação a partir de $_POST/$_FILES e envia o resultado.
      */
     public static function process(string $operation): void
     {
-        if (!in_array($operation, ['merge', 'image_to_pdf', 'compress', 'remove_password', 'rotate', 'info'], true)) {
-            throw new PdfToolException(
-                'invalid_operation',
-                'Operação inválida.'
-            );
-        }
+        $handler = self::operations()[$operation] ?? throw new PdfToolException(
+            'invalid_operation',
+            'Operação inválida.'
+        );
 
         // Dentro do respond(): falha de configuração (binário ausente,
         // diretório sem permissão) também vira resposta JSON.
@@ -41,63 +42,60 @@ final class PdfController
 
         PdfRequest::assertBodyReceived();
 
-        $service = new PdfService($app['process'], new PdfUpload());
-
-        if ($operation === 'info') {
-            // Responde JSON; o workspace é apagado mesmo em caso de erro.
-            $workspace = $app['workspace'];
-
-            try {
-                $info = $service->info(
-                    $workspace->create(),
-                    PdfRequest::singleUpload('pdf'),
-                    PdfRequest::string('password')
-                );
-            } finally {
-                $workspace->cleanup();
-            }
-
-            PdfResponse::json(200, $info);
-
-            return;
-        }
-
         $app['application']->run(
-            fn (string $path): PdfResult => match ($operation) {
-                'merge' => $service->merge(
-                    $path,
-                    PdfRequest::uploads('pdf'),
-                    PdfRequest::stringList('password', 'pdf'),
-                    PdfRequest::maxBytes('max_bytes'),
-                    PdfRequest::stringList('notice', 'pdf')
-                ),
-                'image_to_pdf' => $service->imageToPdf(
-                    $path,
-                    PdfRequest::uploads('image'),
-                    PdfRequest::maxBytes('max_bytes')
-                ),
-                'compress' => $service->compress(
-                    $path,
-                    PdfRequest::singleUpload('pdf'),
-                    PdfRequest::string('level', 'media'),
-                    PdfRequest::string('password'),
-                    PdfRequest::maxBytes('max_bytes')
-                ),
-                'rotate' => $service->rotate(
-                    $path,
-                    PdfRequest::singleUpload('pdf'),
-                    PdfRequest::string('angle'),
-                    PdfRequest::string('pages'),
-                    PdfRequest::string('password')
-                ),
-                'remove_password' => $service->removePassword(
-                    $path,
-                    PdfRequest::singleUpload('pdf'),
-                    PdfRequest::string('password')
-                ),
-            },
-            fn (PdfResult $result) => PdfResponse::pdf($result)
+            static fn (string $workspace): PdfResult|array => $handler($app['service'], $workspace),
+            static fn (PdfResult|array $result) => $result instanceof PdfResult
+                ? PdfResponse::pdf($result)
+                : PdfResponse::json(200, $result)
         );
+    }
+
+    /**
+     * Todas as operações e os campos que cada uma lê. É a única lista:
+     * a interface as chama pelo nome e a API, pelo nome com hífens.
+     *
+     * @return array<string, Closure(PdfService, string): (PdfResult|array)>
+     */
+    private static function operations(): array
+    {
+        return [
+            'merge' => static fn (PdfService $service, string $workspace) => $service->merge(
+                $workspace,
+                PdfRequest::uploads('pdf'),
+                PdfRequest::stringList('password', 'pdf'),
+                PdfRequest::maxBytes('max_bytes'),
+                PdfRequest::stringList('notice', 'pdf')
+            ),
+            'image_to_pdf' => static fn (PdfService $service, string $workspace) => $service->imageToPdf(
+                $workspace,
+                PdfRequest::uploads('image'),
+                PdfRequest::maxBytes('max_bytes')
+            ),
+            'compress' => static fn (PdfService $service, string $workspace) => $service->compress(
+                $workspace,
+                PdfRequest::singleUpload('pdf'),
+                PdfRequest::string('level', 'media'),
+                PdfRequest::string('password'),
+                PdfRequest::maxBytes('max_bytes')
+            ),
+            'remove_password' => static fn (PdfService $service, string $workspace) => $service->removePassword(
+                $workspace,
+                PdfRequest::singleUpload('pdf'),
+                PdfRequest::string('password')
+            ),
+            'rotate' => static fn (PdfService $service, string $workspace) => $service->rotate(
+                $workspace,
+                PdfRequest::singleUpload('pdf'),
+                PdfRequest::string('angle'),
+                PdfRequest::string('pages'),
+                PdfRequest::string('password')
+            ),
+            'info' => static fn (PdfService $service, string $workspace) => $service->info(
+                $workspace,
+                PdfRequest::singleUpload('pdf'),
+                PdfRequest::string('password')
+            ),
+        ];
     }
 
     public static function assertMethod(string $method): void

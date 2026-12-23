@@ -11,8 +11,8 @@ final class PdfApplication
     /**
      * Executa uma operação dentro de um workspace temporário.
      *
-     * @param callable(string): PdfResult $operation
-     * @param callable(PdfResult): void   $consumer
+     * @param callable(string): (PdfResult|array) $operation PDF gerado ou dados (info)
+     * @param callable(PdfResult|array): void     $consumer  entrega a resposta
      */
     public function run(callable $operation, callable $consumer): void
     {
@@ -21,19 +21,15 @@ final class PdfApplication
         try {
             $result = $operation($workspacePath);
 
-            if (!$result instanceof PdfResult || $result->path === '') {
-                throw new RuntimeException(
-                    'A operação não retornou um arquivo de resultado válido.'
-                );
-            }
-
-            if (!is_file($result->path) || filesize($result->path) === 0) {
+            if (
+                $result instanceof PdfResult
+                && (!is_file($result->path) || PdfFile::size($result->path) === 0)
+            ) {
                 throw new RuntimeException(
                     'O arquivo de resultado não existe ou está vazio.'
                 );
             }
 
-            // Entrega o caminho para quem sabe o que fazer com ele.
             // O streaming acontece aqui dentro; ao sair, o workspace é limpo.
             $consumer($result);
         } finally {

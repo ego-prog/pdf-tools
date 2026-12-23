@@ -19,15 +19,6 @@ final class PdfApi
 {
     private const PREFIX = '/api/v1/';
 
-    private const ROUTES = [
-        'merge'           => 'merge',
-        'image-to-pdf'    => 'image_to_pdf',
-        'compress'        => 'compress',
-        'remove-password' => 'remove_password',
-        'rotate'          => 'rotate',
-        'info'            => 'info',
-    ];
-
     public static function handle(string $path): void
     {
         PdfController::respond(static function () use ($path): void {
@@ -52,7 +43,10 @@ final class PdfApi
                 return;
             }
 
-            if (!isset(self::ROUTES[$route])) {
+            // Rota = nome da operação com hífens (image-to-pdf).
+            $operation = str_replace('-', '_', $route);
+
+            if (str_contains($route, '_') || !PdfController::has($operation)) {
                 throw new PdfToolException(
                     'not_found',
                     'Rota não encontrada.',
@@ -61,7 +55,7 @@ final class PdfApi
             }
 
             PdfController::assertMethod('POST');
-            PdfController::process(self::ROUTES[$route]);
+            PdfController::process($operation);
         });
     }
 }

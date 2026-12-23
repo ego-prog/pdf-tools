@@ -1,8 +1,6 @@
 <?php
 
 return [
-    'module_name' => 'PDF Tools',
-
     'storage' => [
         // Em memória (tmpfs): uploads e resultados nunca vão para o disco.
         // Criado sob demanda (o /dev/shm é esvaziado a cada boot).

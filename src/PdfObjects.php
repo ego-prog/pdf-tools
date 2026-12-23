@@ -152,11 +152,6 @@ final class PdfObjects
         return $copy instanceof stdClass ? $copy : new stdClass();
     }
 
-    public function hasChanges(): bool
-    {
-        return $this->changed !== [] || $this->newStreams !== [];
-    }
-
     /** JSON para qpdf --update-from-json com apenas os objetos alterados. */
     public function updateJson(): string
     {

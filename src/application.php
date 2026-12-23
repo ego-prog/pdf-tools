@@ -11,17 +11,9 @@ $process = new PdfProcess(
     $config['process_timeout']
 );
 
-$workspace = new PdfWorkspace(
-    $config['storage']['temporary_path']
-);
-
-$pdfApplication = new PdfApplication(
-    $workspace
-);
-
 return [
-    'config' => $config,
-    'process' => $process,
-    'workspace' => $workspace,
-    'application' => $pdfApplication,
+    'service' => new PdfService($process, new PdfUpload()),
+    'application' => new PdfApplication(
+        new PdfWorkspace($config['storage']['temporary_path'])
+    ),
 ];

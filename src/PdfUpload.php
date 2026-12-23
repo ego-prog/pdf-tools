@@ -67,11 +67,7 @@ final class PdfUpload
             $file['error'] === UPLOAD_ERR_INI_SIZE
             || $file['error'] === UPLOAD_ERR_FORM_SIZE
         ) {
-            throw new PdfToolException(
-                'file_too_large',
-                'Arquivo excede o limite de 100 MB.',
-                413
-            );
+            throw self::tooLarge();
         }
 
         if ($file['error'] !== UPLOAD_ERR_OK) {
@@ -89,11 +85,7 @@ final class PdfUpload
         }
 
         if ($file['size'] > self::MAX_SIZE) {
-            throw new PdfToolException(
-                'file_too_large',
-                'Arquivo excede o limite de 100 MB.',
-                413
-            );
+            throw self::tooLarge();
         }
 
         if (!is_uploaded_file($file['tmp_name'])) {
@@ -120,5 +112,14 @@ final class PdfUpload
         }
 
         return $kind;
+    }
+
+    private static function tooLarge(): PdfToolException
+    {
+        return new PdfToolException(
+            'file_too_large',
+            'Arquivo excede o limite de ' . intdiv(self::MAX_SIZE, 1024 * 1024) . ' MB.',
+            413
+        );
     }
 }
