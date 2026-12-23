@@ -21,7 +21,7 @@ final class Fixtures
      *
      * Cada página: ['rotate' => 0, 'text' => '...', 'signatures' => [
      *     ['rect' => [x0, y0, x1, y1], 'name' => '...', 'date' => 'D:...',
-     *      'cn' => 'NOME:CPF', 'kid' => false, 'hidden' => false],
+     *      'cn' => 'NOME:CPF', 'kid' => false, 'hidden' => false, 'appearance' => true],
      * ]]
      */
     public function pdf(string $name, array $pages): string
@@ -62,13 +62,14 @@ final class Fixtures
                 $rect  = implode(' ', $signature['rect'] ?? [0, 0, 0, 0]);
                 $flags = ($signature['hidden'] ?? false) ? 6 : 4;
                 $ap    = $this->appearance($signature['rect'] ?? [0, 0, 0, 0], $add);
+                $apEntry = ($signature['appearance'] ?? true) ? " /AP << /N {$ap} 0 R >>" : '';
 
                 if ($signature['kid'] ?? false) {
                     $fieldId  = $add('');
-                    $widgetId = $add("<< /Type /Annot /Subtype /Widget /Rect [{$rect}] /F {$flags} /P {$pageId} 0 R /Parent {$fieldId} 0 R /AP << /N {$ap} 0 R >> >>");
+                    $widgetId = $add("<< /Type /Annot /Subtype /Widget /Rect [{$rect}] /F {$flags} /P {$pageId} 0 R /Parent {$fieldId} 0 R{$apEntry} >>");
                     $objects[$fieldId - 1] = "<< /FT /Sig /T (Assinatura{$sigId}) /V {$sigId} 0 R /Kids [{$widgetId} 0 R] >>";
                 } else {
-                    $widgetId = $add("<< /Type /Annot /Subtype /Widget /FT /Sig /T (Assinatura{$sigId}) /V {$sigId} 0 R /Rect [{$rect}] /F {$flags} /P {$pageId} 0 R /AP << /N {$ap} 0 R >> >>");
+                    $widgetId = $add("<< /Type /Annot /Subtype /Widget /FT /Sig /T (Assinatura{$sigId}) /V {$sigId} 0 R /Rect [{$rect}] /F {$flags} /P {$pageId} 0 R{$apEntry} >>");
                     $fieldId  = $widgetId;
                 }
 
@@ -147,6 +148,90 @@ final class Fixtures
         file_put_contents($path, self::serialize($objects));
 
         return $path;
+    }
+
+    /**
+     * Imagem metade vermelha (esquerda), metade azul (direita).
+     *
+     * $type: jpeg | png | png-alpha (metade direita transparente) |
+     *        png-palette | png-gray | png-interlaced
+     * $orientation: valor EXIF gravado no JPEG (1 = nenhum)
+     */
+    public function image(string $name, string $type, int $width, int $height, int $orientation = 1): string
+    {
+        $image = imagecreatetruecolor($width, $height);
+
+        if ($type === 'png-alpha') {
+            imagealphablending($image, false);
+            imagesavealpha($image, true);
+        }
+
+        $right = $type === 'png-alpha'
+            ? imagecolorallocatealpha($image, 0, 0, 255, 127)
+            : imagecolorallocate($image, 0, 0, 255);
+
+        imagefilledrectangle($image, 0, 0, intdiv($width, 2) - 1, $height - 1, imagecolorallocate($image, 255, 0, 0));
+        imagefilledrectangle($image, intdiv($width, 2), 0, $width - 1, $height - 1, $right);
+
+        if ($type === 'png-palette') {
+            imagetruecolortopalette($image, false, 16);
+        }
+
+        if ($type === 'png-gray') {
+            imagefilter($image, IMG_FILTER_GRAYSCALE);
+        }
+
+        if ($type === 'png-interlaced') {
+            imageinterlace($image, true);
+        }
+
+        $path = $this->directory . '/' . $name . ($type === 'jpeg' ? '.jpg' : '.png');
+
+        ob_start();
+        $type === 'jpeg' ? imagejpeg($image, null, 90) : imagepng($image);
+        $data = (string) ob_get_clean();
+        imagedestroy($image);
+
+        if ($type === 'png-gray') {
+            // O GD grava RGB mesmo em cinza: regrava como tons de cinza (tipo 0).
+            $data = self::grayPng($width, $height, $data);
+        }
+
+        if ($type === 'jpeg' && $orientation !== 1) {
+            // APP1 Exif mínimo (TIFF big-endian, só a tag Orientation),
+            // logo depois do APP0 JFIF.
+            $tiff = "MM\0*\0\0\0\x08" . "\0\x01" . "\x01\x12\0\x03\0\0\0\x01" . pack('n', $orientation) . "\0\0" . "\0\0\0\0";
+            $app1 = "\xFF\xE1" . pack('n', strlen($tiff) + 8) . "Exif\0\0" . $tiff;
+            $app0 = 4 + unpack('n', substr($data, 4, 2))[1];
+            $data = substr($data, 0, $app0) . $app1 . substr($data, $app0);
+        }
+
+        file_put_contents($path, $data);
+
+        return $path;
+    }
+
+    /** PNG em tons de cinza (8 bits) com o conteúdo da imagem dada. */
+    private static function grayPng(int $width, int $height, string $png): string
+    {
+        $image = imagecreatefromstring($png);
+        $raw   = '';
+
+        for ($y = 0; $y < $height; $y++) {
+            $raw .= "\0";
+
+            for ($x = 0; $x < $width; $x++) {
+                $raw .= chr(imagecolorat($image, $x, $y) & 0xFF);
+            }
+        }
+
+        $chunk = static fn (string $type, string $body): string =>
+            pack('N', strlen($body)) . $type . $body . pack('N', crc32($type . $body));
+
+        return "\x89PNG\r\n\x1A\n"
+            . $chunk('IHDR', pack('NNCCCCC', $width, $height, 8, 0, 0, 0, 0))
+            . $chunk('IDAT', (string) gzcompress($raw))
+            . $chunk('IEND', '');
     }
 
     /** Aparência visível da assinatura: caixa vermelha com texto. */

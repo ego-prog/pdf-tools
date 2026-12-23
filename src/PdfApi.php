@@ -6,8 +6,11 @@ declare(strict_types=1);
  * API v1 — mesmas operações da interface, autenticadas por chave.
  *
  * POST /api/v1/merge
+ * POST /api/v1/image-to-pdf
  * POST /api/v1/compress
  * POST /api/v1/remove-password
+ * POST /api/v1/rotate
+ * POST /api/v1/info
  * GET  /api/v1/health
  *
  * Documentação: docs/API.md
@@ -18,8 +21,11 @@ final class PdfApi
 
     private const ROUTES = [
         'merge'           => 'merge',
+        'image-to-pdf'    => 'image_to_pdf',
         'compress'        => 'compress',
         'remove-password' => 'remove_password',
+        'rotate'          => 'rotate',
+        'info'            => 'info',
     ];
 
     public static function handle(string $path): void

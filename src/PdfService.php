@@ -34,11 +34,12 @@ final class PdfService
     ) {}
 
     /**
-     * Une vários PDFs, na ordem recebida.
+     * Une vários PDFs, na ordem recebida. Imagens JPG e PNG também são
+     * aceitas e entram como uma página cada (PdfImage).
      *
-     * PDFs com assinatura digital entram com o aviso no lugar da
-     * assinatura (PdfSignatureNotice). Com $maxBytes, o resultado é
-     * compactado progressivamente até caber no limite.
+     * PDFs com assinatura digital entram com o aviso (PdfSignatureNotice).
+     * Com $maxBytes, o resultado é compactado progressivamente até caber
+     * no limite.
      *
      * @param list<array>        $files
      * @param array<int, string> $passwords Índice do arquivo => senha
@@ -47,26 +48,77 @@ final class PdfService
         string $workspace,
         array $files,
         array $passwords,
-        ?int $maxBytes = null
+        ?int $maxBytes = null,
+        array $notices = []
     ): PdfResult {
-        $startedAt = microtime(true);
-
         if (count($files) < 2) {
             throw new PdfToolException(
                 'invalid_request',
-                'É necessário enviar pelo menos dois arquivos PDF.'
+                'É necessário enviar pelo menos dois arquivos.'
             );
         }
 
+        return $this->assemble($workspace, $files, $passwords, $maxBytes, ['pdf', 'jpeg', 'png'], $notices);
+    }
+
+    /**
+     * Converte uma ou mais imagens (JPG, PNG) num PDF, uma página por
+     * imagem, na ordem recebida.
+     *
+     * @param list<array> $files
+     */
+    public function imageToPdf(string $workspace, array $files, ?int $maxBytes = null): PdfResult
+    {
+        if ($files === []) {
+            throw new PdfToolException('invalid_request', 'Envie pelo menos uma imagem.');
+        }
+
+        return $this->assemble($workspace, $files, [], $maxBytes, ['jpeg', 'png']);
+    }
+
+    /**
+     * @param list<array>        $files
+     * @param array<int, string> $passwords
+     * @param list<string>       $accept
+     */
+    private function assemble(
+        string $workspace,
+        array $files,
+        array $passwords,
+        ?int $maxBytes,
+        array $accept,
+        array $notices = []
+    ): PdfResult {
+        $startedAt = microtime(true);
+
         $inputFiles    = [];
         $filePasswords = [];
+        $imageIndices  = [];
 
         foreach ($files as $index => $file) {
-            $inputFile = $this->upload->save(
-                $file,
-                $workspace,
-                'entrada-' . $index . '.pdf'
-            );
+            try {
+                $inputFile = $this->upload->save($file, $workspace, 'entrada-' . $index, $accept);
+
+                if (!str_ends_with($inputFile, '.pdf')) {
+                    $imagePdf = $workspace . '/imagem-' . $index . '.pdf';
+                    PdfImage::convert($inputFile, $imagePdf);
+                    @unlink($inputFile);
+
+                    $inputFiles[]   = $imagePdf;
+                    $imageIndices[] = $index;
+                    continue;
+                }
+            } catch (PdfToolException $exception) {
+                // Aponta qual arquivo da lista foi recusado.
+                throw count($files) > 1
+                    ? new PdfToolException(
+                        $exception->errorCode,
+                        $exception->getMessage(),
+                        $exception->httpStatus,
+                        $exception->details + ['indices' => [$index]]
+                    )
+                    : $exception;
+            }
 
             $inputFiles[] = $inputFile;
 
@@ -90,13 +142,18 @@ final class PdfService
         $signedIndices = [];
 
         foreach ($inputFiles as $index => $inputFile) {
+            if (in_array($index, $imageIndices, true)) {
+                continue;
+            }
+
             $noticeFile = $workspace . '/aviso-' . $index . '.pdf';
 
             try {
                 $signatures = $notice->apply(
                     $inputFile,
                     $noticeFile,
-                    $filePasswords[$inputFile] ?? ''
+                    $filePasswords[$inputFile] ?? '',
+                    trim(mb_substr(preg_replace('/[\x00-\x1F\x7F]+/', ' ', $notices[$index] ?? '') ?? '', 0, 300))
                 );
             } catch (PdfProcessException $exception) {
                 throw $this->translateQpdfFailure($exception, [$index => $inputFile]);
@@ -111,14 +168,19 @@ final class PdfService
 
         $outputFile = $workspace . '/resultado.pdf';
 
-        try {
-            (new PdfMerge($this->process))->merge(
-                $inputFiles,
-                $outputFile,
-                $filePasswords
-            );
-        } catch (PdfProcessException $exception) {
-            throw $this->translateQpdfFailure($exception, $inputFiles);
+        if (count($inputFiles) === 1) {
+            // Uma imagem só: o PDF dela já é o resultado.
+            rename($inputFiles[0], $outputFile);
+        } else {
+            try {
+                (new PdfMerge($this->process))->merge(
+                    $inputFiles,
+                    $outputFile,
+                    $filePasswords
+                );
+            } catch (PdfProcessException $exception) {
+                throw $this->translateQpdfFailure($exception, $inputFiles);
+            }
         }
 
         $compressionDpi = null;
@@ -205,20 +267,35 @@ final class PdfService
 
     /**
      * Compacta um único PDF. A senha só é necessária se o PDF exigir.
+     * PDF assinado recebe o aviso antes de compactar.
+     *
+     * Com $maxBytes, o nível é ignorado: o PDF que já cabe no limite sai
+     * sem compactar; o que não cabe segue a mesma escada do merge.
      */
     public function compress(
         string $workspace,
         array $file,
         string $level,
-        string $password
+        string $password,
+        ?int $maxBytes = null
     ): PdfResult {
-        $inputFile = $this->upload->save($file, $workspace, 'entrada.pdf');
+        $startedAt = microtime(true);
+        $inputFile = $this->upload->save($file, $workspace, 'entrada');
+        $needsPassword = $this->process->passwordRequired($inputFile);
 
-        if ($this->process->passwordRequired($inputFile)) {
-            if ($password === '') {
-                throw new PasswordRequiredException([0]);
-            }
+        if ($needsPassword && $password === '') {
+            throw new PasswordRequiredException([0]);
+        }
 
+        // A cópia com o aviso já sai sem criptografia.
+        $noticeFile = $this->applyNotice($workspace, $inputFile, $needsPassword ? $password : '');
+
+        if ($noticeFile !== null) {
+            $inputFile     = $noticeFile;
+            $needsPassword = false;
+        }
+
+        if ($needsPassword) {
             // Descriptografa antes com o qpdf: a senha vai num arquivo de
             // argumentos, e não na linha de comando do Ghostscript.
             $decryptedFile = $workspace . '/entrada-sem-senha.pdf';
@@ -237,6 +314,24 @@ final class PdfService
         }
 
         $outputFile = $workspace . '/resultado.pdf';
+        $signed     = $noticeFile !== null ? [0] : [];
+
+        if ($maxBytes !== null) {
+            if ($this->size($inputFile) <= $maxBytes) {
+                rename($inputFile, $outputFile);
+
+                return new PdfResult($outputFile, $signed);
+            }
+
+            [$outputFile, $compressionDpi] = $this->fitWithinLimit(
+                $workspace,
+                $inputFile,
+                $maxBytes,
+                $startedAt + self::COMPRESSION_DEADLINE_SECONDS
+            );
+
+            return new PdfResult($outputFile, $signed, $compressionDpi);
+        }
 
         (new PdfCompress($this->process))->compress(
             $inputFile,
@@ -244,7 +339,26 @@ final class PdfService
             $level
         );
 
-        return new PdfResult($outputFile);
+        return new PdfResult($outputFile, $signed);
+    }
+
+    /**
+     * Aplica o aviso de assinatura (PdfSignatureNotice) num PDF único.
+     *
+     * @return ?string cópia com o aviso, sem criptografia; null se o PDF
+     *                 não tem assinatura digital
+     */
+    private function applyNotice(string $workspace, string $inputFile, string $password, string $name = 'aviso.pdf'): ?string
+    {
+        $noticeFile = $workspace . '/' . $name;
+
+        try {
+            $signatures = (new PdfSignatureNotice($this->process))->apply($inputFile, $noticeFile, $password);
+        } catch (PdfProcessException $exception) {
+            throw $this->translateQpdfFailure($exception, [$inputFile]);
+        }
+
+        return $signatures > 0 ? $noticeFile : null;
     }
 
     /**
@@ -255,7 +369,7 @@ final class PdfService
         array $file,
         string $password
     ): PdfResult {
-        $inputFile = $this->upload->save($file, $workspace, 'entrada.pdf');
+        $inputFile = $this->upload->save($file, $workspace, 'entrada');
 
         // Se o PDF não é criptografado, não há nada a remover.
         if (!$this->process->isEncrypted($inputFile)) {
@@ -276,6 +390,11 @@ final class PdfService
             $password = '';
         }
 
+        // PDF assinado: a cópia com o aviso já sai sem a senha.
+        if ($this->applyNotice($workspace, $inputFile, $password, 'resultado.pdf') !== null) {
+            return new PdfResult($workspace . '/resultado.pdf', [0]);
+        }
+
         $outputFile = $workspace . '/resultado.pdf';
 
         try {
@@ -289,6 +408,175 @@ final class PdfService
         }
 
         return new PdfResult($outputFile);
+    }
+
+    /**
+     * Gira páginas no sentido horário (90, 180 ou 270 graus).
+     *
+     * $pages: "1,3-5" (numeração a partir de 1); vazio = todas. A
+     * criptografia do original é mantida, salvo em PDF assinado, que
+     * recebe o aviso (depois de girar, para a faixa ficar embaixo) e
+     * sai sem senha, como nas demais operações.
+     */
+    public function rotate(
+        string $workspace,
+        array $file,
+        string $angle,
+        string $pages,
+        string $password
+    ): PdfResult {
+        if (!in_array($angle, ['90', '180', '270'], true)) {
+            throw new PdfToolException('invalid_request', 'O ângulo deve ser 90, 180 ou 270.');
+        }
+
+        $inputFile = $this->upload->save($file, $workspace, 'entrada');
+        $required  = $this->process->passwordRequired($inputFile);
+
+        if ($required && $password === '') {
+            throw new PasswordRequiredException([0]);
+        }
+
+        $password     = $required ? $password : '';
+        $passwordArgs = $password === '' ? [] : ['--password=' . $password];
+        $rotatedFile  = $workspace . '/girado.pdf';
+
+        try {
+            $output = $this->process->runQpdf([$inputFile, ...$passwordArgs, '--show-npages'], $workspace, allowWarnings: true);
+            preg_match('/(\d+)\s*$/', $output, $match);
+
+            $range = self::pageRange($pages, (int) ($match[1] ?? 0));
+
+            $this->process->runQpdf(
+                [$inputFile, ...$passwordArgs, '--rotate=+' . $angle . ':' . $range, $rotatedFile],
+                $workspace,
+                allowWarnings: true
+            );
+        } catch (PdfProcessException $exception) {
+            throw $this->translateQpdfFailure($exception, [$inputFile]);
+        }
+
+        $outputFile = $workspace . '/resultado.pdf';
+
+        if ($this->applyNotice($workspace, $rotatedFile, $password, 'resultado.pdf') !== null) {
+            return new PdfResult($outputFile, [0]);
+        }
+
+        rename($rotatedFile, $outputFile);
+
+        return new PdfResult($outputFile);
+    }
+
+    /**
+     * Valida "1,3-5" contra o número de páginas e devolve no formato do
+     * qpdf. Vazio = todas ("1-z").
+     */
+    private static function pageRange(string $pages, int $pageCount): string
+    {
+        $pages = preg_replace('/\s+/', '', $pages) ?? '';
+
+        if ($pages === '') {
+            return '1-z';
+        }
+
+        if (!preg_match('/^\d+(-\d+)?(,\d+(-\d+)?)*$/', $pages)) {
+            throw new PdfToolException(
+                'invalid_pages',
+                'Informe as páginas como no exemplo: 1,3-5.'
+            );
+        }
+
+        foreach (explode(',', $pages) as $part) {
+            [$first, $last] = array_map('intval', explode('-', $part)) + [1 => null];
+            $last ??= $first;
+
+            if ($first < 1 || $last < $first || $last > $pageCount) {
+                throw new PdfToolException(
+                    'invalid_pages',
+                    "Páginas fora do documento: {$part} (o PDF tem {$pageCount} " . ($pageCount === 1 ? 'página' : 'páginas') . ').',
+                    400,
+                    ['pages' => $pageCount]
+                );
+            }
+        }
+
+        return $pages;
+    }
+
+    /**
+     * Informações de um PDF, sem gerar arquivo: tamanho, páginas,
+     * criptografia e assinaturas digitais.
+     *
+     * Sem a senha de um PDF que exige senha para abrir, só se sabe o
+     * tamanho e que ele é criptografado: o resto volta null.
+     *
+     * @return array<string, mixed>
+     */
+    public function info(string $workspace, array $file, string $password): array
+    {
+        $inputFile = $this->upload->save($file, $workspace, 'entrada');
+        $encrypted = $this->process->isEncrypted($inputFile);
+        $required  = $encrypted && $this->process->passwordRequired($inputFile);
+
+        $info = [
+            'bytes'             => $this->size($inputFile),
+            'pages'             => null,
+            'encrypted'         => $encrypted,
+            'password_required' => $required,
+            'permissions'       => null,
+            'signed'            => null,
+            'signatures'        => null,
+        ];
+
+        if ($required && $password === '') {
+            return $info;
+        }
+
+        // Senha só faz sentido para abrir; com senha de proprietário
+        // apenas, uma senha errada faria a leitura falhar à toa.
+        $password = $required ? $password : '';
+        $jsonFile = $workspace . '/info.json';
+
+        try {
+            $this->process->runQpdf(
+                [
+                    $inputFile,
+                    ...($password === '' ? [] : ['--password=' . $password]),
+                    '--json',
+                    '--json-key=encrypt',
+                    '--json-key=pages',
+                    $jsonFile,
+                ],
+                $workspace,
+                allowWarnings: true
+            );
+
+            $json = json_decode((string) file_get_contents($jsonFile), true, 512, JSON_THROW_ON_ERROR);
+
+            $signatures = (new PdfSignatureNotice($this->process))
+                ->inspect($inputFile, $workspace . '/info-objetos.json', $password);
+        } catch (PdfProcessException $exception) {
+            throw $this->translateQpdfFailure($exception, [$inputFile]);
+        } finally {
+            @unlink($jsonFile);
+        }
+
+        $capabilities = $json['encrypt']['capabilities'] ?? [];
+
+        $info['pages']       = count($json['pages'] ?? []);
+        $info['permissions'] = $encrypted
+            ? [
+                'print'    => (bool) ($capabilities['printhigh'] ?? false) || (bool) ($capabilities['printlow'] ?? false),
+                'copy'     => (bool) ($capabilities['extract'] ?? false),
+                'modify'   => (bool) ($capabilities['modifyother'] ?? false),
+                'annotate' => (bool) ($capabilities['modifyannotations'] ?? false),
+                'forms'    => (bool) ($capabilities['modifyforms'] ?? false),
+                'assemble' => (bool) ($capabilities['modifyassembly'] ?? false),
+            ]
+            : null;
+        $info['signed']     = $signatures !== [];
+        $info['signatures'] = $signatures;
+
+        return $info;
     }
 
     /**

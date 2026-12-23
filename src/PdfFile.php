@@ -32,6 +32,28 @@ final class PdfFile
     }
 
     /**
+     * Tipo do arquivo pelos bytes iniciais: pdf, jpeg, png ou null.
+     */
+    public static function kind(string $path): ?string
+    {
+        $handle = @fopen($path, 'rb');
+
+        if ($handle === false) {
+            return null;
+        }
+
+        $start = (string) fread($handle, 8);
+        fclose($handle);
+
+        return match (true) {
+            str_starts_with($start, "\xFF\xD8\xFF")        => 'jpeg',
+            $start === "\x89PNG\r\n\x1A\n"             => 'png',
+            self::hasPdfHeader($path)                    => 'pdf',
+            default                                      => null,
+        };
+    }
+
+    /**
      * Garante que um arquivo de entrada existe, pode ser lido e é PDF.
      *
      * Os arquivos chegam aqui já validados pelo PdfUpload; uma falha

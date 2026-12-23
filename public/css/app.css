@@ -94,6 +94,7 @@ h1 {
 
 /* Opções de compactação */
 .compression-options,
+.rotate-options,
 .size-options,
 .single-password-options {
     margin-top: 20px;
@@ -103,6 +104,7 @@ h1 {
 
 /* Aplica display: flex SÓ quando NÃO estiver escondido */
 .compression-options:not([hidden]),
+.rotate-options:not([hidden]),
 .size-options:not([hidden]),
 .single-password-options:not([hidden]) {
     display: flex;
@@ -263,4 +265,40 @@ button {
 
 .file-item[draggable="false"] {
     cursor: default;
+}
+/* Informações do PDF */
+.info-result {
+    display: grid;
+    grid-template-columns: max-content 1fr;
+    gap: 6px 16px;
+    margin: 16px 0 0;
+    padding: 14px 16px;
+    border: 1px solid #ddd;
+    border-radius: 6px;
+    background: #fafafa;
+    font-size: 14px;
+}
+
+.info-result[hidden] {
+    display: none;
+}
+
+.info-result dt {
+    font-weight: 600;
+    color: #444;
+}
+
+.info-result dd {
+    margin: 0;
+    overflow-wrap: anywhere;
+}
+
+@media (max-width: 520px) {
+    .info-result {
+        grid-template-columns: 1fr;
+    }
+
+    .info-result dd {
+        margin-bottom: 6px;
+    }
 }

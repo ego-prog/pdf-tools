@@ -84,6 +84,11 @@ final class PdfObjects
         return $value;
     }
 
+    public function isStream(string $ref): bool
+    {
+        return isset($this->objects[$ref]) && property_exists($this->objects[$ref], 'stream');
+    }
+
     /** @return iterable<string, mixed> referência => valor (objetos não-stream) */
     public function values(): iterable
     {

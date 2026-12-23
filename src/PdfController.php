@@ -24,11 +24,11 @@ final class PdfController
     /**
      * Processa uma operação a partir de $_POST/$_FILES e envia o PDF.
      *
-     * @param string $operation merge | compress | remove_password
+     * @param string $operation merge | image_to_pdf | compress | remove_password | rotate | info
      */
     public static function process(string $operation): void
     {
-        if (!in_array($operation, ['merge', 'compress', 'remove_password'], true)) {
+        if (!in_array($operation, ['merge', 'image_to_pdf', 'compress', 'remove_password', 'rotate', 'info'], true)) {
             throw new PdfToolException(
                 'invalid_operation',
                 'Operação inválida.'
@@ -43,18 +43,51 @@ final class PdfController
 
         $service = new PdfService($app['process'], new PdfUpload());
 
+        if ($operation === 'info') {
+            // Responde JSON; o workspace é apagado mesmo em caso de erro.
+            $workspace = $app['workspace'];
+
+            try {
+                $info = $service->info(
+                    $workspace->create(),
+                    PdfRequest::singleUpload('pdf'),
+                    PdfRequest::string('password')
+                );
+            } finally {
+                $workspace->cleanup();
+            }
+
+            PdfResponse::json(200, $info);
+
+            return;
+        }
+
         $app['application']->run(
             fn (string $path): PdfResult => match ($operation) {
                 'merge' => $service->merge(
                     $path,
                     PdfRequest::uploads('pdf'),
                     PdfRequest::stringList('password'),
+                    PdfRequest::maxBytes('max_bytes'),
+                    PdfRequest::stringList('notice')
+                ),
+                'image_to_pdf' => $service->imageToPdf(
+                    $path,
+                    PdfRequest::uploads('image'),
                     PdfRequest::maxBytes('max_bytes')
                 ),
                 'compress' => $service->compress(
                     $path,
                     PdfRequest::singleUpload('pdf'),
                     PdfRequest::string('level', 'media'),
+                    PdfRequest::string('password'),
+                    PdfRequest::maxBytes('max_bytes')
+                ),
+                'rotate' => $service->rotate(
+                    $path,
+                    PdfRequest::singleUpload('pdf'),
+                    PdfRequest::string('angle'),
+                    PdfRequest::string('pages'),
                     PdfRequest::string('password')
                 ),
                 'remove_password' => $service->removePassword(

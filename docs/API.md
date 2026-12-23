@@ -1,6 +1,7 @@
 # PDF Tools — API v1
 
-Mesmas operações da interface (unir, compactar e remover senha), para
+Mesmas operações da interface (unir, imagem para PDF, compactar, remover
+senha, girar páginas e informações), para
 integração com outros sistemas, como o Tiro a Tiro.
 
 ## Endereço
@@ -42,13 +43,17 @@ Verifica a chave. Resposta: `{"status": "ok", "client": "tiroatiro"}`.
 
 ### `POST /merge`
 
-Une os PDFs na ordem enviada (mínimo 2).
+Une os arquivos na ordem enviada (mínimo 2). Cada arquivo pode ser PDF ou
+imagem JPG/PNG. A imagem entra como uma página, convertida como em
+[`/image-to-pdf`](#post-image-to-pdf). O tipo é reconhecido pelo conteúdo,
+não pelo nome nem pelo MIME.
 
 | Campo | Tipo | |
 |---|---|---|
-| `pdf[]` | arquivo | um por PDF |
-| `password[]` | texto | opcional; na mesma posição do PDF correspondente (vazio se não houver) |
+| `pdf[]` | arquivo | um por arquivo (PDF, JPG ou PNG) |
+| `password[]` | texto | opcional; na mesma posição do PDF correspondente (vazio se não houver; ignorado nas imagens) |
 | `max_bytes` | texto | opcional; tamanho máximo do resultado, em bytes. Sem ele, nada é compactado |
+| `notice[]` | texto | opcional; na mesma posição do PDF. Se ele for assinado, este texto (até 300 caracteres) vai na faixa da borda no lugar do aviso padrão. Vazio = aviso padrão; ignorado nos arquivos sem assinatura |
 
 **Tamanho máximo.** Se o PDF unido passar de `max_bytes`, ele é compactado
 com resolução cada vez menor — 150, 125, 100, 85 e 72 dpi — até caber. 72 dpi
@@ -56,8 +61,9 @@ com resolução cada vez menor — 150, 125, 100, 85 e 72 dpi — até caber. 72
 `max_bytes` e `smallest_bytes` (o menor tamanho alcançado). Um arquivo acima
 do limite nunca é entregue.
 
-**Assinaturas digitais.** Unir reescreve o PDF, e a assinatura digital
-deixa de ser válida. Por isso, em cada PDF assinado o campo de assinatura é
+**Assinaturas digitais.** Unir, compactar e remover senha reescrevem o PDF,
+e a assinatura digital deixa de ser válida. Vale o mesmo tratamento nas
+três operações. Por isso, em cada PDF assinado o campo de assinatura é
 removido e entra um aviso, com data, nome e CPF (ou CNPJ) tirados da
 própria assinatura e do certificado:
 
@@ -67,9 +73,12 @@ Partes que a assinatura não informa são omitidas. Com várias assinaturas:
 "Assinado digitalmente no original: em 12/03/2026 por A (CPF …); em
 13/03/2026 por B (CPF …)."
 
-O aviso fica sobre o local da assinatura, quando ela era visível. Nos demais
-casos, fica numa faixa acrescentada à borda inferior de cada página do
-documento (a página cresce alguns milímetros; nada do conteúdo é coberto).
+O carimbo original de cada assinatura visível é mantido, no mesmo lugar e
+com a mesma aparência. Ele passa a ser parte da página, e não mais um campo
+de assinatura. O aviso fica numa faixa acrescentada à borda inferior de
+cada página do documento: a página cresce alguns milímetros e nada do
+conteúdo é coberto. Só quando a assinatura visível não tem carimbo
+desenhado, o que é raro, o aviso vai para o local dela, e a faixa sai.
 O arquivo enviado não é alterado.
 
 **Cabeçalhos da resposta:**
@@ -79,13 +88,48 @@ O arquivo enviado não é alterado.
 | `X-Pdf-Signed-Documents` | `0,2` | posições (base 0) dos PDFs que tinham assinatura e receberam o aviso; vazio se nenhum |
 | `X-Pdf-Compression-Dpi` | `100` | resolução usada para caber em `max_bytes`; ausente se não foi preciso compactar |
 
+### `POST /image-to-pdf`
+
+Converte uma ou mais imagens JPG ou PNG num PDF, uma página por imagem, na
+ordem enviada.
+
+| Campo | Tipo | |
+|---|---|---|
+| `image[]` | arquivo | uma por imagem (JPG ou PNG) |
+| `max_bytes` | texto | opcional; igual ao do `/merge` |
+
+**Como a imagem vira página:**
+- A página é A4, deitada se a imagem for mais larga que alta e em pé nos
+  demais casos.
+- A imagem fica centralizada, no tamanho natural: a resolução gravada no
+  arquivo, com mínimo de 150 dpi. Se não couber, é reduzida para caber
+  dentro de margens de 10 mm. Nunca é ampliada além do tamanho natural.
+- A orientação gravada pela câmera (EXIF) é aplicada, então a foto tirada
+  com o celular de lado sai de pé.
+- O JPG entra sem recompressão, sem perda de qualidade. O PNG entra sem
+  perda; a parte transparente fica branca.
+
+O cabeçalho `X-Pdf-Compression-Dpi` funciona como no `/merge`.
+
 ### `POST /compress`
 
 | Campo | Tipo | |
 |---|---|---|
 | `pdf` | arquivo | |
-| `level` | texto | `baixa` (150 dpi), `media` (100 dpi, padrão) ou `alta` (72 dpi) |
+| `level` | texto | `baixa` (150 dpi), `media` (100 dpi, padrão) ou `alta` (72 dpi); ignorado quando há `max_bytes` |
 | `password` | texto | opcional; só se o PDF exigir senha para abrir |
+| `max_bytes` | texto | opcional; tamanho máximo do resultado, em bytes |
+
+**Com `max_bytes`:**
+- O PDF que já cabe no limite sai sem compactar. Só é removida a senha de
+  abertura e, se o PDF for assinado, entra o aviso.
+- O PDF que não cabe é compactado com a mesma escada do `/merge`, de 150 a
+  72 dpi, até caber. A resolução usada vem em `X-Pdf-Compression-Dpi`.
+- Se nem a 72 dpi couber, a resposta é `422 size_limit_exceeded`.
+
+PDF assinado recebe o aviso e mantém o carimbo, como no `/merge`, antes de
+ser compactado. O cabeçalho `X-Pdf-Signed-Documents` vale `0` nesse caso e
+fica vazio nos demais.
 
 ### `POST /remove-password`
 
@@ -94,9 +138,74 @@ O arquivo enviado não é alterado.
 | `pdf` | arquivo | |
 | `password` | texto | senha de abertura; dispensável se o PDF tiver apenas senha de proprietário (restrições de impressão/cópia) |
 
+PDF assinado recebe o aviso e mantém o carimbo, como no `/merge`.
+`X-Pdf-Signed-Documents` funciona como no `/compress`.
+
+### `POST /rotate`
+
+Gira páginas no sentido horário. O giro soma ao que a página já tinha.
+
+| Campo | Tipo | |
+|---|---|---|
+| `pdf` | arquivo | |
+| `angle` | texto | `90`, `180` ou `270`; `270` equivale a 90° no sentido anti-horário |
+| `pages` | texto | opcional; páginas a girar, a partir de 1, como `1,3-5`. Vazio gira todas |
+| `password` | texto | opcional; só para PDF que exige senha para abrir |
+
+**O que acontece com senha e assinatura:**
+- A senha do original é mantida no resultado.
+- Se o PDF é assinado, ele recebe o aviso e mantém o carimbo, como no
+  `/merge`, e sai sem senha. O aviso é aplicado depois do giro, para a
+  faixa ficar embaixo na leitura.
+- `X-Pdf-Signed-Documents` funciona como no `/compress`.
+
+Página fora do documento, intervalo invertido ou formato inválido dão
+`400 invalid_pages`. Quando a página está fora, a resposta traz também
+`pages`, o total de páginas do PDF.
+
+### `POST /info`
+
+Lê um PDF sem gerar arquivo e responde em JSON. Serve para avisar antes de
+enviar aos portais: quantas páginas, o tamanho, se há senha e se é
+assinado.
+
+| Campo | Tipo | |
+|---|---|---|
+| `pdf` | arquivo | |
+| `password` | texto | opcional; só para PDF que exige senha para abrir |
+
+```json
+{
+  "bytes": 482113,
+  "pages": 2,
+  "encrypted": false,
+  "password_required": false,
+  "permissions": null,
+  "signed": true,
+  "signatures": [
+    {"name": "Fulano de Tal", "document": "CPF 123.456.789-01", "date": "2026-03-12", "visible": true}
+  ]
+}
+```
+
+| Campo | |
+|---|---|
+| `bytes` | tamanho do arquivo |
+| `pages` | número de páginas |
+| `encrypted` | tem criptografia: senha de abertura ou só de proprietário |
+| `password_required` | exige senha para abrir |
+| `permissions` | só em PDF criptografado: `print`, `copy`, `modify`, `annotate`, `forms` e `assemble`, cada um `true` (permitido) ou `false` (bloqueado) |
+| `signed` | tem assinatura digital |
+| `signatures` | as assinaturas, com os mesmos dados do aviso: `name`, `document` (`CPF …`, `CNPJ …` ou vazio), `date` (AAAA-MM-DD ou vazio) e `visible` (tem carimbo visível na página) |
+
+Quando o PDF exige senha e ela não foi enviada, a resposta é `200` com
+`bytes`, `encrypted` e `password_required`; os demais campos vêm `null`. A
+senha errada dá `422 invalid_password`.
+
 ## Respostas
 
-**Sucesso:** `200`, `Content-Type: application/pdf`, corpo = o PDF.
+**Sucesso:** `200`, com `Content-Type: application/pdf` e o PDF no corpo.
+A exceção é o `/info`, que responde em JSON.
 
 **Erro:** sempre JSON, com um código estável em `error`:
 
@@ -105,14 +214,18 @@ O arquivo enviado não é alterado.
 ```
 
 `message` pode ser exibida ao usuário. `indices`, quando presente, aponta
-as posições dos arquivos com problema (base 0, na ordem de `pdf[]`).
+as posições dos arquivos com problema (base 0, na ordem de `pdf[]` ou
+`image[]`).
 
 | HTTP | `error` | Significado |
 |---|---|---|
 | 400 | `invalid_request` | campo ausente ou com tipo errado, número de arquivos inválido, nível inválido |
-| 400 | `invalid_pdf` | o arquivo enviado não é PDF |
+| 400 | `invalid_pdf` | o arquivo enviado não é PDF (compress, remove-password, rotate, info) |
+| 400 | `invalid_file` | no merge, arquivo que não é PDF, JPG nem PNG (`indices` quando há vários) |
+| 400 | `invalid_image` | no image-to-pdf, arquivo que não é JPG nem PNG (`indices` quando há vários) |
 | 400 | `upload_failed` | falha no envio do arquivo |
 | 400 | `no_password` | remove-password em PDF sem criptografia |
+| 400 | `invalid_pages` | páginas inválidas no rotate (`pages` = total do PDF, quando fora do documento) |
 | 401 | `unauthorized` | chave ausente ou inválida |
 | 404 | `not_found` | rota inexistente |
 | 405 | `method_not_allowed` | método HTTP errado |
@@ -120,7 +233,9 @@ as posições dos arquivos com problema (base 0, na ordem de `pdf[]`).
 | 422 | `password_required` | PDF exige senha e nenhuma foi enviada (`indices`) |
 | 422 | `invalid_password` | senha incorreta (`indices`) |
 | 422 | `invalid_pdf` | PDF corrompido ou ilegível (`indices`) |
-| 422 | `size_limit_exceeded` | merge não coube em `max_bytes` nem a 72 dpi (`max_bytes`, `smallest_bytes`) |
+| 422 | `invalid_image` | imagem corrompida ou ilegível (`indices` quando há vários) |
+| 422 | `image_too_large` | imagem com pixels demais para converter (`indices` quando há vários) |
+| 422 | `size_limit_exceeded` | resultado do merge, image-to-pdf ou compress não coube em `max_bytes` nem a 72 dpi (`max_bytes`, `smallest_bytes`) |
 | 500 | `internal_error` | erro inesperado (detalhes só no log do servidor) |
 | 503 | `api_disabled` | nenhuma chave de API cadastrada |
 | 504 | `timeout` | processamento excedeu o tempo limite (120 s por padrão) |
@@ -128,6 +243,7 @@ as posições dos arquivos com problema (base 0, na ordem de `pdf[]`).
 ## Limites
 
 - 100 MB por arquivo; 110 MB por requisição; até 20 arquivos.
+- Imagens até 200 megapixels; PNG com transparência ou entrelaçado, até 40 megapixels.
 - Senhas não podem conter quebras de linha.
 
 ## Nada fica gravado
@@ -161,14 +277,14 @@ sem gravar em disco. A chave fica no `.env` (`PDF_TOOLS_KEY`), lida por
 
 ```php
 /**
- * @param string[] $arquivos caminhos dos PDFs, na ordem desejada
+ * @param string[] $arquivos caminhos dos PDFs ou imagens JPG/PNG, na ordem desejada
  */
 function pdfToolsMergeParaNavegador(array $arquivos, ?int $maxBytes, string $nomeDownload): void
 {
     $campos = [];
 
     foreach (array_values($arquivos) as $i => $arquivo) {
-        $campos["pdf[{$i}]"]      = new CURLFile($arquivo, 'application/pdf');
+        $campos["pdf[{$i}]"]      = new CURLFile($arquivo);
         $campos["password[{$i}]"] = '';
     }
 

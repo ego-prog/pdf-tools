@@ -104,7 +104,7 @@ final class PdfRequest
         if (!isset($_FILES[$field]['name'])) {
             throw new PdfToolException(
                 'invalid_request',
-                'Nenhum PDF enviado.'
+                $field === 'image' ? 'Nenhuma imagem enviada.' : 'Nenhum PDF enviado.'
             );
         }
 

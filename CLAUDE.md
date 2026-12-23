@@ -1,0 +1,86 @@
+# PDF Tools
+
+Ferramenta local para PDFs. Oferece interface web (`public/index.php`) e API v1
+autenticada por chave (`/api/v1/*`). As operações são:
+- unir;
+- imagem para PDF;
+- compactar;
+- remover senha;
+- girar páginas;
+- informações.
+
+O principal cliente da API é o sistema Tiro a Tiro (`/var/www/projetos/tiroAtiro`).
+
+- Contrato da API, com campos, erros e exemplo PHP com streaming: `docs/API.md`.
+  Ele precisa ser atualizado a cada mudança de rota ou de comportamento.
+- Para rodar os testes, que são de ponta a ponta com PDFs sintéticos e usam o
+  servidor embutido do PHP: `php tests/run.php`.
+- Chaves da API: `php bin/api-key.php add|list|remove <cliente>`. Os hashes
+  ficam em `config/api-keys.json`, fora do git.
+- Configuração do nginx e do pool do PHP-FPM: `deploy/`. Para instalar, o
+  usuário precisa rodar `sudo sh deploy/install.sh`.
+
+## Regras do projeto (decididas pelo usuário)
+
+- **Nada fica gravado.** Uploads, arquivos intermediários e o resultado ficam
+  em memória (`/dev/shm/pdf-tools`) e são apagados ao fim de cada requisição.
+  O resultado nunca é salvo no servidor, nem em buffer temporário do nginx
+  (`fastcgi_max_temp_file_size 0`). Quem chama a API repassa o PDF ao
+  navegador por streaming.
+- **O original nunca é alterado.** Toda operação trabalha numa cópia.
+- **Assinatura digital.** Toda operação que reescreve o PDF invalida a
+  assinatura: unir, compactar, remover senha e girar. Por isso:
+  - o campo de assinatura é removido;
+  - o carimbo visível original é mantido como parte da página. O carimbo
+    não é substituído; foi pedido em 2026-11-13;
+  - uma faixa na borda inferior de cada página traz o aviso "Assinado
+    digitalmente no original em DD/MM/AAAA por NOME (CPF …)."; não se usa
+    "assinatura não válida";
+  - o aviso só vai para o local da assinatura quando ela não tem carimbo
+    desenhado.
+
+  A implementação está em `src/PdfSignatureNotice.php`. O CPF e o CNPJ vêm
+  dos campos ICP-Brasil do certificado.
+- **Tamanho máximo.** O limite vem em cada requisição (`max_bytes`) e não há
+  padrão. Se o resultado passar do limite, ele é compactado de forma
+  progressiva a 150, 125, 100, 85 e 72 dpi. 72 dpi é o piso; se mesmo assim
+  não couber, a resposta é `422 size_limit_exceeded`.
+- **Imagens.** JPG e PNG viram páginas A4. O JPG entra sem recompressão e a
+  orientação EXIF é respeitada. O tipo do arquivo é reconhecido pelo
+  conteúdo, nunca pelo nome.
+- **Erros.** São sempre em JSON, com um código estável em `error`, e a
+  mensagem pode ser exibida ao usuário. Quando há vários arquivos, `indices`
+  aponta qual tem o problema.
+- **Documentos reais.** O acervo em `tiroAtiro/uploads/documentos` contém
+  dados pessoais. Use-o só para leitura e conferência por contagem, com as
+  saídas em `/dev/shm` apagadas depois, e nunca imprima nomes nem CPFs.
+- **Commits.** Só quando o usuário pedir.
+
+## Integração com o Tiro a Tiro
+
+- O Tiro a Tiro chama `http://127.0.0.1:8081/api/v1/` direto, sem passar
+  pelo proxy `/pdf-tools/`, que tem tempo limite de 60 s. A chave fica no
+  `.env` de lá, como `PDF_TOOLS_KEY`.
+- No Tiro a Tiro, os documentos e a ordem em que entram são definidos em
+  cada grupo (`processo_tipo_grupo`). O limite vem de cada campo de envio,
+  por exemplo 5 MB no SINARM (`SINARM_ANEXO_MAX`).
+- A memória compartilhada entre os projetos fica em
+  `/home/ego/.claude/projects/-var-www-projetos-tiroAtiro/memory/`. Leia-a ao
+  começar e grave lá o que os outros projetos precisam saber. A lista de
+  pedidos do Tiro a Tiro para este projeto está em `pedido-pdf-tools-funcoes.md`;
+  marque ali o que ficar pronto.
+
+## Pendências (em 2026-12-04)
+
+- Separar páginas: é o último item do pedido do Tiro a Tiro e ainda não foi
+  feito.
+- Conferir se o nginx do servidor já tem `fastcgi_max_temp_file_size 0` e se
+  o proxy `/pdf-tools/` do Tiro a Tiro tem `proxy_read_timeout 330s` e
+  `proxy_max_temp_file_size 0`. Mexer nesses arquivos exige o sudo do
+  usuário.
+- Commitado em 23/12/2026: manter o carimbo, imagens, aviso nas três
+  operações, `max_bytes` no compactar, `/info`, `/rotate` e `notice[]` no
+  `/merge` (texto do chamador na faixa do assinado, pedido do Tiro a Tiro). Os
+  74 testes passam, mas a interface web ainda não foi testada no navegador.
+- Em aberto: no e-CNPJ, mostrar o nome e o CPF do responsável em vez da
+  empresa e do CNPJ.

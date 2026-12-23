@@ -3,8 +3,15 @@ const dropzone = document.getElementById('dropzone');
 const fileList = document.getElementById('fileList');
 
 const mergeTool = document.getElementById('mergeTool');
+const imageTool = document.getElementById('imageTool');
 const compressTool = document.getElementById('compressTool');
 const removeTool = document.getElementById('removeTool');
+const infoTool = document.getElementById('infoTool');
+const rotateTool = document.getElementById('rotateTool');
+const rotateOptions = document.getElementById('rotateOptions');
+const rotateAngle = document.getElementById('rotateAngle');
+const rotatePages = document.getElementById('rotatePages');
+const infoResult = document.getElementById('infoResult');
 
 const mergeButton = document.getElementById('mergeButton');
 const clearButton = document.getElementById('clearButton');
@@ -26,6 +33,36 @@ const message = document.getElementById('message');
 let files = [];
 let operation = 'merge';
 
+const PDF_TYPES = ['application/pdf'];
+const IMAGE_TYPES = ['image/jpeg', 'image/png'];
+
+// Unir e Imagem para PDF trabalham com uma lista ordenável de arquivos.
+function isList() {
+    return operation === 'merge' || operation === 'image_to_pdf';
+}
+
+function acceptedTypes() {
+    if (operation === 'merge') {
+        return [...PDF_TYPES, ...IMAGE_TYPES];
+    }
+
+    return operation === 'image_to_pdf' ? IMAGE_TYPES : PDF_TYPES;
+}
+
+function isImage(file) {
+    return IMAGE_TYPES.includes(file.type);
+}
+
+function minimumFiles() {
+    return operation === 'merge' ? 2 : 1;
+}
+
+function updateSubmit() {
+    mergeButton.disabled = isList()
+        ? files.length < minimumFiles()
+        : files.length !== 1;
+}
+
 /* ------------------------------------------------------------
  * Alternância entre ferramentas
  * ---------------------------------------------------------- */
@@ -33,29 +70,61 @@ function setOperation(newOperation) {
     operation = newOperation;
 
     const isMerge = operation === 'merge';
+    const isImages = operation === 'image_to_pdf';
     const isCompress = operation === 'compress';
     const isRemove = operation === 'remove_password';
+    const isInfo = operation === 'info';
+    const isRotate = operation === 'rotate';
 
+    rotateTool.classList.toggle('active', isRotate);
+    rotateOptions.hidden = !isRotate;
+
+    infoTool.classList.toggle('active', isInfo);
+    infoResult.hidden = true;
     mergeTool.classList.toggle('active', isMerge);
+    imageTool.classList.toggle('active', isImages);
     compressTool.classList.toggle('active', isCompress);
     removeTool.classList.toggle('active', isRemove);
 
     compressionOptions.hidden = !isCompress;
-    sizeOptions.hidden = !isMerge;
-    singlePasswordOptions.hidden = isMerge;
+    sizeOptions.hidden = !(isList() || isCompress);
+    updateLevel();
+    singlePasswordOptions.hidden = isList();
 
-    fileInput.multiple = isMerge;
+    fileInput.multiple = isList();
+    fileInput.accept = isMerge
+        ? 'application/pdf,.pdf,image/jpeg,image/png,.jpg,.jpeg,.png'
+        : isImages
+            ? 'image/jpeg,image/png,.jpg,.jpeg,.png'
+            : 'application/pdf,.pdf';
 
     if (isMerge) {
-        dropzoneTitle.textContent = 'Selecione os arquivos PDF';
+        dropzoneTitle.textContent = 'Selecione os arquivos PDF ou imagens';
         dropzoneText.textContent =
-            'Clique aqui ou arraste os arquivos para esta área.';
+            'Clique aqui ou arraste os arquivos para esta área. ' +
+            'Imagens JPG e PNG entram como uma página cada.';
         mergeButton.textContent = 'Unir PDFs';
+    } else if (isImages) {
+        dropzoneTitle.textContent = 'Selecione as imagens';
+        dropzoneText.textContent =
+            'Clique aqui ou arraste imagens JPG ou PNG. ' +
+            'Cada imagem vira uma página A4 do PDF.';
+        mergeButton.textContent = 'Converter em PDF';
     } else if (isCompress) {
         dropzoneTitle.textContent = 'Selecione um arquivo PDF';
         dropzoneText.textContent =
             'Clique aqui ou arraste um PDF para esta área.';
         mergeButton.textContent = 'Compactar PDF';
+    } else if (isRotate) {
+        dropzoneTitle.textContent = 'Selecione um arquivo PDF';
+        dropzoneText.textContent =
+            'Clique aqui ou arraste um PDF para esta área.';
+        mergeButton.textContent = 'Girar páginas';
+    } else if (isInfo) {
+        dropzoneTitle.textContent = 'Selecione um arquivo PDF';
+        dropzoneText.textContent =
+            'Mostra páginas, tamanho, senha e assinaturas, sem alterar o arquivo.';
+        mergeButton.textContent = 'Ver informações';
     } else {
         dropzoneTitle.textContent = 'Selecione um arquivo PDF protegido';
         dropzoneText.textContent =
@@ -70,9 +139,81 @@ function setOperation(newOperation) {
     clearMessage();
 }
 
+// Com tamanho máximo, a compactação segue o limite e o nível não vale.
+function updateLevel() {
+    compressionLevel.disabled = maxSize.value.trim() !== '';
+}
+
+maxSize.addEventListener('input', updateLevel);
+
 mergeTool.addEventListener('click', () => setOperation('merge'));
+imageTool.addEventListener('click', () => setOperation('image_to_pdf'));
 compressTool.addEventListener('click', () => setOperation('compress'));
 removeTool.addEventListener('click', () => setOperation('remove_password'));
+infoTool.addEventListener('click', () => setOperation('info'));
+rotateTool.addEventListener('click', () => setOperation('rotate'));
+
+/* ------------------------------------------------------------
+ * Informações do PDF
+ * ---------------------------------------------------------- */
+function showInfo(info) {
+    const yesNo = value => (value ? 'sim' : 'não');
+    const rows = [
+        ['Tamanho', (info.bytes / 1048576).toLocaleString('pt-BR', { maximumFractionDigits: 2 }) + ' MB'],
+        ['Páginas', info.pages ?? 'informe a senha para ver'],
+        ['Senha para abrir', yesNo(info.password_required)],
+    ];
+
+    if (info.encrypted && !info.password_required) {
+        rows.push(['Restrições (senha de proprietário)', 'sim']);
+    }
+
+    if (info.permissions) {
+        const blocked = Object.entries({
+            print: 'imprimir', copy: 'copiar texto', modify: 'editar',
+            annotate: 'comentar', forms: 'preencher formulários', assemble: 'montar páginas',
+        }).filter(([key]) => !info.permissions[key]).map(([, label]) => label);
+
+        rows.push(['Bloqueado', blocked.length ? blocked.join(', ') : 'nada']);
+    }
+
+    if (info.signatures === null) {
+        rows.push(['Assinatura digital', 'informe a senha para ver']);
+    } else if (info.signatures.length === 0) {
+        rows.push(['Assinatura digital', 'não']);
+    } else {
+        info.signatures.forEach((signature, index) => {
+            const date = signature.date
+                ? signature.date.split('-').reverse().join('/')
+                : '';
+            const parts = [
+                signature.name,
+                signature.document,
+                date && 'em ' + date,
+                signature.visible ? 'com carimbo visível' : 'sem carimbo visível',
+            ].filter(Boolean);
+
+            rows.push([
+                info.signatures.length > 1 ? `Assinatura ${index + 1}` : 'Assinatura digital',
+                parts.join(' · '),
+            ]);
+        });
+    }
+
+    infoResult.innerHTML = '';
+
+    for (const [label, value] of rows) {
+        const term = document.createElement('dt');
+        const detail = document.createElement('dd');
+
+        // textContent: nomes vêm do certificado, nunca como HTML.
+        term.textContent = label;
+        detail.textContent = String(value);
+        infoResult.append(term, detail);
+    }
+
+    infoResult.hidden = false;
+}
 
 /* ------------------------------------------------------------
  * Mensagens
@@ -91,7 +232,7 @@ function clearMessage() {
  * Adicionar arquivos
  * ---------------------------------------------------------- */
 function addFiles(selectedFiles) {
-    if (operation !== 'merge') {
+    if (!isList()) {
         const file = selectedFiles[0];
 
         if (!file || file.type !== 'application/pdf') {
@@ -105,8 +246,11 @@ function addFiles(selectedFiles) {
         return;
     }
 
+    let skipped = 0;
+
     for (const file of selectedFiles) {
-        if (file.type !== 'application/pdf') {
+        if (!acceptedTypes().includes(file.type)) {
+            skipped++;
             continue;
         }
 
@@ -123,7 +267,17 @@ function addFiles(selectedFiles) {
     }
 
     renderFiles();
-    clearMessage();
+
+    if (skipped > 0) {
+        showMessage(
+            operation === 'merge'
+                ? 'Só PDFs e imagens JPG ou PNG podem ser unidos; os demais foram ignorados.'
+                : 'Só imagens JPG ou PNG podem ser convertidas; as demais foram ignoradas.',
+            'error'
+        );
+    } else {
+        clearMessage();
+    }
 }
 
 /* ------------------------------------------------------------
@@ -139,7 +293,7 @@ function renderFiles() {
             </div>
         `;
 
-        mergeButton.disabled = true;
+        updateSubmit();
         return;
     }
 
@@ -147,11 +301,12 @@ function renderFiles() {
         const element = document.createElement('div');
 
         element.className = 'file-item';
-        element.draggable = operation === 'merge';
+        element.draggable = isList();
+        const withPassword = operation === 'merge' && !isImage(item.file);
 
         element.innerHTML = `
             ${
-                operation === 'merge'
+                isList()
                     ? '<span class="drag-handle">☰</span>'
                     : ''
             }
@@ -159,7 +314,7 @@ function renderFiles() {
             <span class="file-name"></span>
 
             ${
-                operation === 'merge'
+                withPassword
                     ? `<input
                         type="password"
                         class="password"
@@ -184,7 +339,7 @@ function renderFiles() {
             clearMessage();
         });
 
-        if (operation === 'merge') {
+        if (withPassword) {
             const passwordInput = element.querySelector('.password');
 
             // Atribuição programática: evita quebra de atributo quando a
@@ -194,7 +349,9 @@ function renderFiles() {
             passwordInput.addEventListener('input', event => {
                 files[index].password = event.target.value;
             });
+        }
 
+        if (isList()) {
             element.addEventListener('dragstart', event => {
                 event.dataTransfer.setData('text/plain', String(index));
                 event.dataTransfer.effectAllowed = 'move';
@@ -240,11 +397,7 @@ function renderFiles() {
         fileList.appendChild(element);
     });
 
-    if (operation === 'merge') {
-        mergeButton.disabled = files.length < 2;
-    } else {
-        mergeButton.disabled = files.length !== 1;
-    }
+    updateSubmit();
 }
 
 /* ------------------------------------------------------------
@@ -322,6 +475,7 @@ dropzone.addEventListener('drop', event => {
 clearButton.addEventListener('click', () => {
     files = [];
     singlePassword.value = '';
+    infoResult.hidden = true;
     renderFiles();
     clearMessage();
     clearPasswordHighlights();
@@ -339,13 +493,14 @@ function resultNotes(response) {
 
     if (signed.length === 1) {
         notes.push(
-            '1 documento tinha assinatura digital: ela foi substituída por ' +
-            'um aviso, pois não é válida na cópia.'
+            '1 documento tinha assinatura digital, que não vale na cópia: ' +
+            'o carimbo foi mantido e um aviso foi incluído na borda da página.'
         );
     } else if (signed.length > 1) {
         notes.push(
-            `${signed.length} documentos tinham assinatura digital: elas ` +
-            'foram substituídas por um aviso, pois não são válidas na cópia.'
+            `${signed.length} documentos tinham assinatura digital, que não ` +
+            'vale na cópia: os carimbos foram mantidos e um aviso foi ' +
+            'incluído na borda das páginas.'
         );
     }
 
@@ -367,7 +522,7 @@ mergeButton.addEventListener('click', async () => {
     }
 
     if (operation === 'merge' && files.length < 2) {
-        showMessage('É necessário selecionar pelo menos dois PDFs.', 'error');
+        showMessage('É necessário selecionar pelo menos dois arquivos.', 'error');
         return;
     }
 
@@ -375,22 +530,16 @@ mergeButton.addEventListener('click', async () => {
 
     formData.append('operation', operation);
 
-    if (operation === 'merge') {
+    if (isList()) {
         for (const item of files) {
-            formData.append('pdf[]', item.file);
-            formData.append('password[]', item.password);
-        }
-
-        if (maxSize.value.trim() !== '') {
-            const megabytes = Number(maxSize.value.replace(',', '.'));
-
-            if (!Number.isFinite(megabytes) || megabytes <= 0) {
-                showMessage('Informe um tamanho máximo maior que zero.', 'error');
-                return;
+            if (operation === 'merge') {
+                formData.append('pdf[]', item.file);
+                formData.append('password[]', item.password);
+            } else {
+                formData.append('image[]', item.file);
             }
-
-            formData.append('max_bytes', String(Math.floor(megabytes * 1024 * 1024)));
         }
+
     } else {
         formData.append('pdf', files[0].file);
         formData.append('password', singlePassword.value);
@@ -398,6 +547,22 @@ mergeButton.addEventListener('click', async () => {
         if (operation === 'compress') {
             formData.append('level', compressionLevel.value);
         }
+
+        if (operation === 'rotate') {
+            formData.append('angle', rotateAngle.value);
+            formData.append('pages', rotatePages.value);
+        }
+    }
+
+    if (!sizeOptions.hidden && maxSize.value.trim() !== '') {
+        const megabytes = Number(maxSize.value.replace(',', '.'));
+
+        if (!Number.isFinite(megabytes) || megabytes <= 0) {
+            showMessage('Informe um tamanho máximo maior que zero.', 'error');
+            return;
+        }
+
+        formData.append('max_bytes', String(Math.floor(megabytes * 1024 * 1024)));
     }
 
     mergeButton.disabled = true;
@@ -405,8 +570,11 @@ mergeButton.addEventListener('click', async () => {
 
     const labels = {
         merge: 'Processando PDFs...',
+        image_to_pdf: 'Convertendo imagens...',
         compress: 'Compactando PDF...',
         remove_password: 'Removendo senha...',
+        info: 'Lendo o PDF...',
+        rotate: 'Girando páginas...',
     };
 
     showMessage(labels[operation], 'info');
@@ -424,7 +592,7 @@ mergeButton.addEventListener('click', async () => {
                 const data = await response.json();
 
                 if (data.error === 'password_required') {
-                    if (operation === 'merge') {
+                    if (isList()) {
                         highlightPasswordRequired(data.indices || []);
                         showMessage(
                             'Os arquivos destacados precisam de senha. ' +
@@ -443,7 +611,7 @@ mergeButton.addEventListener('click', async () => {
                 }
 
                 if (data.error === 'invalid_password') {
-                    if (operation === 'merge') {
+                    if (isList()) {
                         highlightPasswordRequired(data.indices || []);
                     } else {
                         highlightSinglePasswordRequired();
@@ -453,11 +621,22 @@ mergeButton.addEventListener('click', async () => {
                     return;
                 }
 
+                if (isList() && Array.isArray(data.indices)) {
+                    highlightPasswordRequired(data.indices);
+                }
+
                 throw new Error(data.message || 'Erro desconhecido.');
             }
 
             const error = await response.text();
             throw new Error(error);
+        }
+
+        if (operation === 'info') {
+            showInfo(await response.json());
+            clearMessage();
+            clearPasswordHighlights();
+            return;
         }
 
         const blob = await response.blob();
@@ -475,8 +654,10 @@ mergeButton.addEventListener('click', async () => {
 
         const successLabels = {
             merge: 'PDF criado com sucesso.',
+            image_to_pdf: 'PDF criado com sucesso.',
             compress: 'PDF compactado com sucesso.',
             remove_password: 'Senha removida com sucesso.',
+            rotate: 'Páginas giradas com sucesso.',
         };
 
         showMessage(
@@ -488,12 +669,7 @@ mergeButton.addEventListener('click', async () => {
         showMessage(error.message || 'Erro ao processar o PDF.', 'error');
     } finally {
         clearButton.disabled = false;
-
-        if (operation === 'merge') {
-            mergeButton.disabled = files.length < 2;
-        } else {
-            mergeButton.disabled = files.length !== 1;
-        }
+        updateSubmit();
     }
 });
 

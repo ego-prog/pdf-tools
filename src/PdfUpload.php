@@ -6,12 +6,20 @@ final class PdfUpload
 {
     private const MAX_SIZE = 100 * 1024 * 1024;  // 100 MB
 
+    /**
+     * Valida e move o upload para o workspace.
+     *
+     * @param string       $name   nome sem extensão (ex.: "entrada-0")
+     * @param list<string> $accept tipos aceitos: pdf, jpeg, png
+     * @return string caminho gravado, com a extensão do tipo detectado
+     */
     public function save(
         array $file,
         string $destinationDirectory,
-        string $filename
+        string $name,
+        array $accept = ['pdf']
     ): string {
-        $this->validateUpload($file);
+        $kind = $this->validateUpload($file, $accept);
 
         if (!is_dir($destinationDirectory)) {
             throw new RuntimeException(
@@ -26,7 +34,10 @@ final class PdfUpload
         }
 
         // basename: defesa em profundidade contra path traversal.
-        $destination = $destinationDirectory . '/' . basename($filename);
+        $destination = $destinationDirectory . '/' . basename($name) . '.' . match ($kind) {
+            'jpeg'  => 'jpg',
+            default => $kind,
+        };
 
         if (!move_uploaded_file($file['tmp_name'], $destination)) {
             throw new RuntimeException(
@@ -37,7 +48,8 @@ final class PdfUpload
         return $destination;
     }
 
-    private function validateUpload(array $file): void
+    /** @return string tipo detectado (pdf, jpeg ou png) */
+    private function validateUpload(array $file, array $accept): string
     {
         if (!isset(
             $file['error'],
@@ -97,11 +109,16 @@ final class PdfUpload
             );
         }
 
-        if (!PdfFile::hasPdfHeader($file['tmp_name'])) {
-            throw new PdfToolException(
-                'invalid_pdf',
-                'Somente arquivos PDF são aceitos.'
-            );
+        $kind = PdfFile::kind($file['tmp_name']);
+
+        if ($kind === null || !in_array($kind, $accept, true)) {
+            throw match (true) {
+                $accept === ['pdf'] => new PdfToolException('invalid_pdf', 'Somente arquivos PDF são aceitos.'),
+                in_array('pdf', $accept, true) => new PdfToolException('invalid_file', 'Somente arquivos PDF, JPG ou PNG são aceitos.'),
+                default => new PdfToolException('invalid_image', 'Somente imagens JPG ou PNG são aceitas.'),
+            };
         }
+
+        return $kind;
     }
 }

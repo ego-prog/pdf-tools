@@ -49,6 +49,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET') {
                     <button
                         type="button"
                         class="tool-button"
+                        id="imageTool">
+                        Imagem para PDF
+                    </button>
+
+                    <button
+                        type="button"
+                        class="tool-button"
                         id="compressTool">
                         Compactar PDF
                     </button>
@@ -58,6 +65,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET') {
                         class="tool-button"
                         id="removeTool">
                         Remover senha
+                    </button>
+
+                    <button
+                        type="button"
+                        class="tool-button"
+                        id="rotateTool">
+                        Girar páginas
+                    </button>
+
+                    <button
+                        type="button"
+                        class="tool-button"
+                        id="infoTool">
+                        Informações
                     </button>
                 </div>
 
@@ -92,6 +113,33 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET') {
                 </div>
 
                 <div
+                    class="rotate-options"
+                    id="rotateOptions"
+                    hidden>
+
+                    <label for="rotateAngle">
+                        Girar
+                    </label>
+
+                    <select id="rotateAngle">
+                        <option value="90" selected>90° no sentido horário</option>
+                        <option value="270">90° no sentido anti-horário</option>
+                        <option value="180">180° (de cabeça para baixo)</option>
+                    </select>
+
+                    <label for="rotatePages">
+                        Páginas (opcional)
+                    </label>
+
+                    <input
+                        type="text"
+                        id="rotatePages"
+                        inputmode="numeric"
+                        placeholder="Todas — ou, por exemplo, 1,3-5">
+
+                </div>
+
+                <div
                     class="size-options"
                     id="sizeOptions">
 
@@ -108,8 +156,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET') {
                         placeholder="Sem limite">
 
                     <small>
-                        Se o PDF unido passar desse tamanho, ele é compactado
-                        aos poucos até caber (no mínimo 72 dpi).
+                        Se o PDF final passar desse tamanho, ele é compactado
+                        aos poucos até caber (no mínimo 72 dpi). Ao compactar,
+                        o limite substitui o nível; um PDF que já cabe não
+                        é compactado.
                     </small>
 
                 </div>
@@ -156,6 +206,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET') {
                 </div>
 
                 <div id="message" class="message"></div>
+
+                <dl id="infoResult" class="info-result" hidden></dl>
 
             </section>
         </main>

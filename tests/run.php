@@ -79,7 +79,7 @@ function post(int $port, array $fields): array
     return ['status' => $status, 'headers' => $headers, 'body' => $body];
 }
 
-function merge(int $port, array $files, array $passwords = [], ?string $maxBytes = null): array
+function merge(int $port, array $files, array $passwords = [], ?string $maxBytes = null, array $notices = []): array
 {
     $fields = ['operation' => 'merge'];
 
@@ -88,11 +88,64 @@ function merge(int $port, array $files, array $passwords = [], ?string $maxBytes
         $fields["password[{$i}]"] = $passwords[$i] ?? '';
     }
 
+    foreach ($notices as $i => $notice) {
+        $fields["notice[{$i}]"] = $notice;
+    }
+
     if ($maxBytes !== null) {
         $fields['max_bytes'] = $maxBytes;
     }
 
     return post($port, $fields);
+}
+
+function images(int $port, array $files, ?string $maxBytes = null): array
+{
+    $fields = ['operation' => 'image_to_pdf'];
+
+    foreach ($files as $i => $file) {
+        $fields["image[{$i}]"] = new CURLFile($file);
+    }
+
+    if ($maxBytes !== null) {
+        $fields['max_bytes'] = $maxBytes;
+    }
+
+    return post($port, $fields);
+}
+
+/** @return array{pages: int, width: float, height: float} */
+function pdfInfo(string $file): array
+{
+    $info = (string) shell_exec('pdfinfo ' . escapeshellarg($file) . ' 2>/dev/null');
+    preg_match('/Pages:\s+(\d+)/', $info, $pages);
+    preg_match('/Page size:\s+([\d.]+) x ([\d.]+)/', $info, $size);
+
+    return ['pages' => (int) ($pages[1] ?? 0), 'width' => (float) ($size[1] ?? 0), 'height' => (float) ($size[2] ?? 0)];
+}
+
+/**
+ * Cor dominante (r, g, b ou w de branco) num ponto da primeira página,
+ * em frações da largura e altura (0,0 = canto superior esquerdo).
+ */
+function colorAt(string $file, float $x, float $y): string
+{
+    $ppm = (string) shell_exec('gs -q -dNOPAUSE -dBATCH -sDEVICE=ppmraw -r20 -dFirstPage=1 -dLastPage=1 -sOutputFile=- ' . escapeshellarg($file) . ' 2>/dev/null');
+
+    if (!preg_match('/^P6\s+(?:#[^\n]*\n\s*)*(\d+)\s+(\d+)\s+255\s/', $ppm, $header)) {
+        return '?';
+    }
+
+    [$all, $w, $h] = $header;
+    $offset = strlen($all) + 3 * ((int) ($y * $h) * $w + (int) ($x * $w));
+    [$r, $g, $b] = array_map('ord', str_split(substr($ppm, $offset, 3)));
+
+    return match (true) {
+        $r > 200 && $g > 200 && $b > 200 => 'w',
+        $r > 150 && $g < 100 && $b < 100 => 'r',
+        $b > 150 && $r < 100 && $g < 100 => 'b',
+        default                          => "?({$r},{$g},{$b})",
+    };
 }
 
 function saveResult(string $directory, array $response): string
@@ -165,7 +218,8 @@ try {
     $fulano = 'Assinado digitalmente no original em 12/03/2026 por Fulano de Tal (CPF 987.654.321-00).';
 
     check('nenhum campo de assinatura no resultado', signatureFieldCount($result) === 0);
-    check('aviso sobre a assinatura visível e na faixa', substr_count($text, $fulano) === 2, $text);
+    check('aviso na faixa das duas páginas', substr_count($text, $fulano) === 2, $text);
+    check('carimbo original mantido', substr_count($text, 'ASSINATURA VISIVEL') === 1, $text);
     check('nome e CPF do certificado', str_contains($text, 'Assinado digitalmente no original por BELTRANA DA SILVA (CPF 123.456.789-01).'), $text);
     check('sem a frase antiga', !str_contains($text, 'não válida'));
 
@@ -177,6 +231,21 @@ try {
             . 'em 13/03/2026 por EMPRESA EXEMPLO LTDA (CNPJ 12.345.678/0001-99).'),
         $text
     );
+    $noAppearance = $fixtures->pdf('assinado-sem-aparencia', [
+        ['signatures' => [['rect' => [330, 60, 560, 130], 'name' => 'Fulano de Tal', 'date' => $date, 'cn' => 'FULANO DE TAL:98765432100', 'appearance' => false]]],
+    ]);
+    $text = preg_replace('/[\s\x{A0}]+/u', ' ', pdfText(saveResult($data, merge($port, [$noAppearance, $plain]))));
+    check('sem carimbo original → aviso no local, sem faixa', substr_count($text, $fulano) === 1, $text);
+
+    $link = 'Original assinado e validação em: https://exemplo.invalid/envio.php?v=ABCDEFGHJKMNPQRS';
+    $r    = merge($port, [$visible, $plain], [], null, [$link, 'não aparece']);
+    $text = preg_replace('/[\s\x{A0}]+/u', ' ', pdfText(saveResult($data, $r)));
+    check('texto do chamador no lugar do aviso', substr_count($text, $link) === 2 && !str_contains($text, 'Assinado digitalmente no original'), $text);
+    check('texto ignorado no PDF sem assinatura', !str_contains($text, 'não aparece'), $text);
+    check('carimbo mantido com texto do chamador', str_contains($text, 'ASSINATURA VISIVEL'), $text);
+    $text = preg_replace('/[\s\x{A0}]+/u', ' ', pdfText(saveResult($data, merge($port, [$noAppearance, $plain], [], null, [$link]))));
+    check('sem carimbo, o texto do chamador vai na faixa', str_contains($text, $link) && !str_contains($text, 'Assinado digitalmente no original'), $text);
+
     check('upload original intacto', md5_file($visible) === $originalHash);
 
     echo "Merge com PDF assinado e com senha\n";
@@ -215,12 +284,206 @@ try {
     $r = merge($port, [$plain, $plain], [], 'abc');
     check('max_bytes inválido → 400', $r['status'] === 400, $r['body']);
 
+    echo "Imagens\n";
+    $landscape = $fixtures->image('paisagem', 'jpeg', 800, 400);
+    $r = images($port, [$landscape]);
+    $file = saveResult($data, $r);
+    $info = pdfInfo($file);
+    check('JPG → PDF de uma página A4 deitada', $r['status'] === 200 && $info['pages'] === 1 && round($info['width']) == 842 && round($info['height']) == 595, $r['status'] . ' ' . json_encode($info) . ' ' . substr($r['body'], 0, 200));
+    check('JPG sem recompressão', str_contains($r['body'], '/DCTDecode') && str_contains($r['body'], substr((string) file_get_contents($landscape), 200, 64)));
+    check('vermelho à esquerda, azul à direita', colorAt($file, 0.3, 0.5) . colorAt($file, 0.7, 0.5) === 'rb', colorAt($file, 0.3, 0.5) . colorAt($file, 0.7, 0.5));
+
+    // EXIF 6 = girar 90° no sentido horário: a esquerda da imagem gravada vai para cima.
+    $rotated = $fixtures->image('girada', 'jpeg', 800, 400, 6);
+    $file = saveResult($data, images($port, [$rotated]));
+    $info = pdfInfo($file);
+    check('orientação EXIF aplicada (página em pé, vermelho em cima)', round($info['width']) == 595 && colorAt($file, 0.5, 0.3) . colorAt($file, 0.5, 0.7) === 'rb', json_encode($info) . ' ' . colorAt($file, 0.5, 0.3) . colorAt($file, 0.5, 0.7));
+
+    $rotated8 = $fixtures->image('girada-8', 'jpeg', 800, 400, 8);
+    $file = saveResult($data, images($port, [$rotated8]));
+    check('orientação EXIF 8 (vermelho embaixo)', colorAt($file, 0.5, 0.3) . colorAt($file, 0.5, 0.7) === 'br', colorAt($file, 0.5, 0.3) . colorAt($file, 0.5, 0.7));
+
+    foreach (['png', 'png-alpha', 'png-palette', 'png-gray', 'png-interlaced'] as $type) {
+        $png  = $fixtures->image($type, $type, 600, 800);
+        $r    = images($port, [$png]);
+        $file = saveResult($data, $r);
+        $seen = colorAt($file, 0.3, 0.5) . colorAt($file, 0.7, 0.5);
+        $want = match ($type) {
+            'png-alpha' => 'rw',
+            'png-gray'  => '?(76,76,76)?(29,29,29)',  // luminância do vermelho e do azul
+            default     => 'rb',
+        };
+        check("{$type} → PDF", $r['status'] === 200 && pdfInfo($file)['pages'] === 1 && $seen === $want, $r['status'] . ' ' . $seen . ' ' . substr($r['body'], 0, 200));
+    }
+
+    $r = images($port, [$landscape, $fixtures->image('png-2', 'png', 300, 300), $rotated]);
+    check('várias imagens → uma página cada', $r['status'] === 200 && pdfInfo(saveResult($data, $r))['pages'] === 3, $r['status'] . ' ' . substr($r['body'], 0, 200));
+
+    $r = merge($port, [$visible, $landscape, $plain]);
+    $info = pdfInfo(saveResult($data, $r));
+    check('unir PDF + imagem + PDF', $r['status'] === 200 && $info['pages'] === 4 && ($r['headers']['x-pdf-signed-documents'] ?? null) === '0', $r['status'] . ' ' . json_encode($info) . ' ' . substr($r['body'], 0, 200));
+
+    $notPdf = $data . '/texto.pdf';
+    file_put_contents($notPdf, 'isto não é um PDF');
+    $r = merge($port, [$plain, $notPdf]);
+    $error = json_decode($r['body'], true) ?? [];
+    check('arquivo inválido no unir → invalid_file [1]', $r['status'] === 400 && ($error['error'] ?? '') === 'invalid_file' && ($error['indices'] ?? []) === [1], $r['body']);
+
+    $r = images($port, [$plain]);
+    $error = json_decode($r['body'], true) ?? [];
+    check('PDF em imagem para PDF → invalid_image', $r['status'] === 400 && ($error['error'] ?? '') === 'invalid_image', $r['body']);
+
+    $noisy = $data . '/foto-ruidosa.jpg';
+    $img = imagecreatetruecolor(2400, 3200);
+    for ($i = 0; $i < 2400 * 3200 / 8; $i++) {
+        imagesetpixel($img, random_int(0, 2399), random_int(0, 3199), random_int(0, 0xFFFFFF));
+    }
+    imagejpeg($img, $noisy, 95);
+    imagedestroy($img);
+    $r = images($port, [$noisy], (string) intdiv(filesize($noisy), 3));
+    check('imagem para PDF com max_bytes compacta', $r['status'] === 200 && isset($r['headers']['x-pdf-compression-dpi']) && strlen($r['body']) <= intdiv(filesize($noisy), 3), $r['status'] . ' ' . json_encode($r['headers']) . ' ' . substr($r['body'], 0, 200));
+
     echo "Outras operações\n";
     $r = post($port, ['operation' => 'compress', 'level' => 'alta', 'pdf' => new CURLFile($scan, 'application/pdf')]);
     check('compactar → 200 e menor', $r['status'] === 200 && strlen($r['body']) < $scanSize, (string) $r['status']);
 
+    $r = post($port, ['operation' => 'compress', 'level' => 'media', 'pdf' => new CURLFile($visible, 'application/pdf')]);
+    $file = saveResult($data, $r);
+    $text = preg_replace('/[\s\x{A0}]+/u', ' ', pdfText($file));
+    check(
+        'compactar PDF assinado → aviso, carimbo mantido, sem campo',
+        $r['status'] === 200 && ($r['headers']['x-pdf-signed-documents'] ?? null) === '0'
+            && substr_count($text, $fulano) === 2 && str_contains($text, 'ASSINATURA VISIVEL') && signatureFieldCount($file) === 0,
+        $r['status'] . ' ' . json_encode($r['headers']) . ' ' . $text
+    );
+
+    $r = post($port, ['operation' => 'compress', 'level' => 'media', 'password' => 'abc', 'pdf' => new CURLFile($encrypted, 'application/pdf')]);
+    check('compactar PDF assinado com senha → aviso', $r['status'] === 200 && ($r['headers']['x-pdf-signed-documents'] ?? null) === '0'
+        && str_contains(preg_replace('/[\s\x{A0}]+/u', ' ', pdfText(saveResult($data, $r))), $fulano), $r['status'] . ' ' . substr($r['body'], 0, 200));
+
+    $r = post($port, ['operation' => 'compress', 'level' => 'baixa', 'max_bytes' => (string) $limit, 'pdf' => new CURLFile($scan, 'application/pdf')]);
+    check('compactar com max_bytes → dentro do limite, com dpi', $r['status'] === 200 && strlen($r['body']) <= $limit && isset($r['headers']['x-pdf-compression-dpi']), $r['status'] . ' ' . json_encode($r['headers']));
+
+    $r = post($port, ['operation' => 'compress', 'max_bytes' => (string) ($scanSize * 2), 'pdf' => new CURLFile($scan, 'application/pdf')]);
+    check('compactar com max_bytes que já cabe → arquivo sem compactar', $r['status'] === 200 && strlen($r['body']) === $scanSize && !isset($r['headers']['x-pdf-compression-dpi']), $r['status'] . ' ' . strlen($r['body']));
+
+    $r = post($port, ['operation' => 'compress', 'max_bytes' => '20000', 'pdf' => new CURLFile($scan, 'application/pdf')]);
+    $error = json_decode($r['body'], true) ?? [];
+    check('compactar sem caber nem a 72 dpi → 422 size_limit_exceeded', $r['status'] === 422 && ($error['error'] ?? '') === 'size_limit_exceeded', $r['body']);
+
+    $r = post($port, ['operation' => 'compress', 'max_bytes' => '-5', 'pdf' => new CURLFile($scan, 'application/pdf')]);
+    check('compactar com max_bytes inválido → 400', $r['status'] === 400, $r['body']);
+
+    $r = post($port, ['operation' => 'compress', 'level' => 'media', 'pdf' => new CURLFile($plain, 'application/pdf')]);
+    check('compactar sem assinatura → nenhum assinado', $r['status'] === 200 && ($r['headers']['x-pdf-signed-documents'] ?? null) === '');
+
     $r = post($port, ['operation' => 'remove_password', 'password' => 'abc', 'pdf' => new CURLFile($encrypted, 'application/pdf')]);
+    $file = saveResult($data, $r);
     check('remover senha → 200', $r['status'] === 200, (string) $r['status'] . ' ' . $r['body']);
+    check(
+        'remover senha de PDF assinado → aviso, sem senha, sem campo',
+        ($r['headers']['x-pdf-signed-documents'] ?? null) === '0'
+            && str_contains(preg_replace('/[\s\x{A0}]+/u', ' ', pdfText($file)), $fulano)
+            && signatureFieldCount($file) === 0
+            && !str_contains((string) shell_exec('qpdf --show-encryption ' . escapeshellarg($file) . ' 2>&1'), 'R ='),
+        json_encode($r['headers'])
+    );
+
+    $r = post($port, ['operation' => 'remove_password', 'password' => 'senha-errada', 'pdf' => new CURLFile($encrypted, 'application/pdf')]);
+    $error = json_decode($r['body'], true) ?? [];
+    check('remover senha de assinado com senha errada → invalid_password', $r['status'] === 422 && ($error['error'] ?? '') === 'invalid_password', $r['body']);
+
+    $plainEncrypted = $data . '/simples-com-senha.pdf';
+    exec('qpdf --encrypt --user-password=abc --owner-password=xyz --bits=256 -- ' . escapeshellarg($plain) . ' ' . escapeshellarg($plainEncrypted));
+    $r = post($port, ['operation' => 'remove_password', 'password' => 'abc', 'pdf' => new CURLFile($plainEncrypted, 'application/pdf')]);
+    check('remover senha sem assinatura → nenhum assinado', $r['status'] === 200 && ($r['headers']['x-pdf-signed-documents'] ?? null) === '', $r['status'] . ' ' . $r['body']);
+
+    echo "Girar páginas\n";
+    $rotations = static function (string $file, string $password = ''): string {
+        $out = (string) shell_exec('pdfinfo -f 1 -l 99 ' . ($password === '' ? '' : '-upw ' . escapeshellarg($password) . ' ') . escapeshellarg($file) . ' 2>/dev/null');
+        preg_match_all('/Page\s+\d+ rot:\s+(\d+)/', $out, $m);
+
+        return implode(',', $m[1]);
+    };
+    $rotate = static fn (string $file, string $angle, string $pages = '', string $password = ''): array =>
+        post($port, ['operation' => 'rotate', 'angle' => $angle, 'pages' => $pages, 'password' => $password, 'pdf' => new CURLFile($file)]);
+
+    $r = $rotate($plain, '90');
+    check('todas as páginas 90°', $r['status'] === 200 && $rotations(saveResult($data, $r)) === '90' && ($r['headers']['x-pdf-signed-documents'] ?? null) === '', $r['status'] . ' ' . $r['body']);
+
+    // $hidden: página 2 já tinha /Rotate 90.
+    $r = $rotate($hidden, '180', ' 2 ');
+    $file = saveResult($data, $r);
+    check('só a página 2, somando ao giro existente; assinado recebe aviso', $r['status'] === 200 && $rotations($file) === '0,270'
+        && ($r['headers']['x-pdf-signed-documents'] ?? null) === '0' && signatureFieldCount($file) === 0
+        && str_contains(preg_replace('/[\s\x{A0}]+/u', ' ', pdfText($file)), 'BELTRANA DA SILVA'), $r['status'] . ' ' . $rotations($file) . ' ' . json_encode($r['headers']));
+
+    $r = $rotate($visible, '270', '1-2');
+    check('intervalo 1-2, 270°', $r['status'] === 200 && $rotations(saveResult($data, $r)) === '270,270', $r['status'] . ' ' . $r['body']);
+
+    $r = $rotate($plainEncrypted, '90', '', 'abc');
+    $file = saveResult($data, $r);
+    exec('qpdf --is-encrypted ' . escapeshellarg($file), $ignored, $encryptedExit);
+    check('PDF com senha: gira e mantém a senha', $r['status'] === 200 && $encryptedExit === 0 && $rotations($file, 'abc') === '90', $r['status'] . ' ' . $r['body']);
+
+    $r = $rotate($plainEncrypted, '90');
+    $error = json_decode($r['body'], true) ?? [];
+    check('sem senha → password_required', $r['status'] === 422 && ($error['error'] ?? '') === 'password_required', $r['body']);
+
+    $r = $rotate($visible, '3', '1-2');
+    check('ângulo inválido → 400', $r['status'] === 400, $r['body']);
+
+    foreach (['3' => 'fora do documento', '2-1' => 'invertido', '1;2' => 'formato', '0' => 'página zero'] as $pages => $why) {
+        $r = $rotate($visible, '90', (string) $pages);
+        $error = json_decode($r['body'], true) ?? [];
+        check("páginas {$pages} ({$why}) → invalid_pages", $r['status'] === 400 && ($error['error'] ?? '') === 'invalid_pages', $r['body']);
+    }
+
+    echo "Informações\n";
+    $info = static function (string $file, ?string $password = null) use ($port): array {
+        $fields = ['operation' => 'info', 'pdf' => new CURLFile($file)];
+
+        if ($password !== null) {
+            $fields['password'] = $password;
+        }
+
+        $r = post($port, $fields);
+
+        return [$r['status'], json_decode($r['body'], true) ?? [], $r];
+    };
+
+    [$status, $i] = $info($plain);
+    check('PDF simples', $status === 200 && $i['pages'] === 1 && $i['bytes'] === filesize($plain) && $i['encrypted'] === false
+        && $i['password_required'] === false && $i['permissions'] === null && $i['signed'] === false && $i['signatures'] === [], json_encode($i));
+
+    [$status, $i] = $info($icp);
+    check('duas assinaturas ICP-Brasil', $status === 200 && $i['signed'] === true && $i['signatures'] === [
+        ['name' => 'CICLANA DE SOUZA', 'document' => 'CPF 111.222.333-44', 'date' => '2026-03-12', 'visible' => false],
+        ['name' => 'EMPRESA EXEMPLO LTDA', 'document' => 'CNPJ 12.345.678/0001-99', 'date' => '2026-03-13', 'visible' => false],
+    ], json_encode($i, JSON_UNESCAPED_UNICODE));
+
+    [$status, $i] = $info($visible);
+    check('assinatura com carimbo visível', $status === 200 && $i['pages'] === 2 && ($i['signatures'][0]['visible'] ?? null) === true
+        && ($i['signatures'][0]['name'] ?? '') === 'Fulano de Tal', json_encode($i, JSON_UNESCAPED_UNICODE));
+
+    [$status, $i] = $info($encrypted);
+    check('com senha, sem informar → só tamanho e criptografia', $status === 200 && $i['encrypted'] === true && $i['password_required'] === true
+        && $i['pages'] === null && $i['signatures'] === null && $i['signed'] === null, json_encode($i));
+
+    [$status, $i] = $info($encrypted, 'abc');
+    check('com senha certa → tudo', $status === 200 && $i['pages'] === 2 && $i['signed'] === true && is_array($i['permissions']), json_encode($i));
+
+    [$status, $i] = $info($encrypted, 'errada');
+    check('senha errada → 422 invalid_password', $status === 422 && ($i['error'] ?? '') === 'invalid_password', json_encode($i));
+
+    $restricted = $data . '/restrito.pdf';
+    exec('qpdf --encrypt --user-password= --owner-password=xyz --bits=256 --print=none --extract=n -- ' . escapeshellarg($plain) . ' ' . escapeshellarg($restricted));
+    [$status, $i] = $info($restricted, 'qualquer');
+    check('só senha de proprietário → permissões', $status === 200 && $i['encrypted'] === true && $i['password_required'] === false && $i['pages'] === 1
+        && $i['permissions'] === ['print' => false, 'copy' => false, 'modify' => true, 'annotate' => true, 'forms' => true, 'assemble' => true], json_encode($i));
+
+    [$status, $i] = $info($landscape);
+    check('imagem → 400 invalid_pdf', $status === 400 && ($i['error'] ?? '') === 'invalid_pdf', json_encode($i));
 
     check('workspace limpo', glob($work . '/*') === []);
 } finally {
