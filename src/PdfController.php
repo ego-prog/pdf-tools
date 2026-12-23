@@ -67,9 +67,9 @@ final class PdfController
                 'merge' => $service->merge(
                     $path,
                     PdfRequest::uploads('pdf'),
-                    PdfRequest::stringList('password'),
+                    PdfRequest::stringList('password', 'pdf'),
                     PdfRequest::maxBytes('max_bytes'),
-                    PdfRequest::stringList('notice')
+                    PdfRequest::stringList('notice', 'pdf')
                 ),
                 'image_to_pdf' => $service->imageToPdf(
                     $path,

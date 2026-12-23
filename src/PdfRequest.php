@@ -77,11 +77,13 @@ final class PdfRequest
     }
 
     /**
-     * Campo enviado como lista (ex.: password[]).
+     * Campo em lista que acompanha os arquivos (ex.: password[] de pdf[]).
      *
-     * @return array<int, string>
+     * @return array<int, string> posição do arquivo => valor; um índice
+     *                            enviado sozinho (password[4]) vale para o
+     *                            arquivo daquele índice
      */
-    public static function stringList(string $key): array
+    public static function stringList(string $key, string $filesField): array
     {
         $values = $_POST[$key] ?? [];
 
@@ -101,7 +103,22 @@ final class PdfRequest
             }
         }
 
-        return array_values($values);
+        $fileKeys = array_keys((array) ($_FILES[$filesField]['name'] ?? []));
+
+        // Índices que não são os dos arquivos: vale a ordem de envio.
+        if (array_diff_key($values, array_flip($fileKeys)) !== []) {
+            return array_values($values);
+        }
+
+        $aligned = [];
+
+        foreach ($fileKeys as $position => $fileKey) {
+            if (isset($values[$fileKey])) {
+                $aligned[$position] = $values[$fileKey];
+            }
+        }
+
+        return $aligned;
     }
 
     /**

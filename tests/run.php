@@ -546,6 +546,9 @@ try {
     $r = $api('merge', $many);
     check('mais de 20 arquivos → 400, sem descartar nenhum', $r['status'] === 400 && ($r['error']['error'] ?? '') === 'invalid_request', $r['status'] . ' ' . substr($r['body'], 0, 200));
 
+    $r = $api('merge', ['pdf[0]' => new CURLFile($plain), 'pdf[1]' => new CURLFile($plainEncrypted), 'password[1]' => 'abc']);
+    check('password[1] sozinho vale para o segundo arquivo', $r['status'] === 200, $r['status'] . ' ' . substr($r['body'], 0, 200));
+
     check('workspace limpo', glob($work . '/*') === []);
 } finally {
     proc_terminate($server);
