@@ -242,7 +242,8 @@ as posições dos arquivos com problema (base 0, na ordem de `pdf[]` ou
 
 ## Limites
 
-- 100 MB por arquivo; 110 MB por requisição; até 20 arquivos.
+- 100 MB por arquivo; 110 MB por requisição; até 20 arquivos. Acima de 20, a
+  resposta é `400 invalid_request` e nada é processado.
 - Imagens até 200 megapixels; PNG com transparência ou entrelaçado, até 40 megapixels.
 - Senhas não podem conter quebras de linha.
 

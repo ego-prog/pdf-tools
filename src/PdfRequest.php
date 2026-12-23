@@ -11,11 +11,21 @@ declare(strict_types=1);
 final class PdfRequest
 {
     /**
-     * Se post_max_size for excedido, o PHP descarta $_POST e $_FILES
-     * silenciosamente. Damos uma mensagem coerente.
+     * Recusa o que o PHP descartaria sem avisar: acima de post_max_size
+     * somem $_POST e $_FILES; acima de max_file_uploads somem os arquivos
+     * excedentes, e o resultado sairia sem eles.
      */
     public static function assertBodyReceived(): void
     {
+        $warning = error_get_last()['message'] ?? '';
+
+        if (str_contains($warning, 'Maximum number of allowable file uploads')) {
+            throw new PdfToolException(
+                'invalid_request',
+                'Envie no máximo ' . (int) ini_get('max_file_uploads') . ' arquivos por vez.'
+            );
+        }
+
         if (
             empty($_POST)
             && empty($_FILES)

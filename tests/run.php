@@ -539,6 +539,13 @@ try {
         check("{$route} pela API", $r['status'] === 200 && str_starts_with($r['body'], '%PDF'), substr($r['body'], 0, 200));
     }
 
+    $many = [];
+    for ($i = 0; $i < 21; $i++) {
+        $many["pdf[{$i}]"] = new CURLFile($plain);
+    }
+    $r = $api('merge', $many);
+    check('mais de 20 arquivos → 400, sem descartar nenhum', $r['status'] === 400 && ($r['error']['error'] ?? '') === 'invalid_request', $r['status'] . ' ' . substr($r['body'], 0, 200));
+
     check('workspace limpo', glob($work . '/*') === []);
 } finally {
     proc_terminate($server);
