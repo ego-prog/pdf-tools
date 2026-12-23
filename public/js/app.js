@@ -160,6 +160,7 @@ function setOperation(newOperation) {
     mergeButton.textContent = tool.button;
 
     singlePassword.value = '';
+    clearPasswordHighlights();
     files = [];
 
     renderFiles();
@@ -595,8 +596,13 @@ function buildForm() {
 async function showFailure(response) {
     const contentType = response.headers.get('content-type') || '';
 
+    // Página de erro do nginx ou do PHP: não é texto para o usuário.
     if (!contentType.includes('application/json')) {
-        throw new Error(await response.text());
+        throw new Error(
+            response.status === 413
+                ? 'O envio excede o tamanho máximo permitido pelo servidor.'
+                : `O servidor não conseguiu processar o pedido (erro ${response.status}).`
+        );
     }
 
     const data = await response.json();
@@ -672,7 +678,13 @@ mergeButton.addEventListener('click', async () => {
         await (tool.respond ?? download)(response);
         clearPasswordHighlights();
     } catch (error) {
-        showMessage(error.message || 'Erro ao processar o PDF.', 'error');
+        // fetch() sem resposta lança TypeError, com texto em inglês.
+        showMessage(
+            error instanceof TypeError
+                ? 'Não foi possível falar com o servidor. Verifique a conexão e tente novamente.'
+                : error.message || 'Erro ao processar o PDF.',
+            'error'
+        );
     } finally {
         clearButton.disabled = false;
         updateSubmit();
