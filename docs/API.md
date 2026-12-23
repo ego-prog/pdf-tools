@@ -51,7 +51,7 @@ não pelo nome nem pelo MIME.
 | Campo | Tipo | |
 |---|---|---|
 | `pdf[]` | arquivo | um por arquivo (PDF, JPG ou PNG) |
-| `password[]` | texto | opcional; na mesma posição do PDF correspondente (vazio se não houver; ignorado nas imagens) |
+| `password[]` | texto | opcional; na mesma posição do PDF correspondente (vazio se não houver; ignorado nas imagens e nos PDFs que abrem sem senha) |
 | `max_bytes` | texto | opcional; tamanho máximo do resultado, em bytes. Sem ele, nada é compactado |
 | `notice[]` | texto | opcional; na mesma posição do PDF. Se ele for assinado, este texto (até 300 caracteres) vai na faixa da borda no lugar do aviso padrão. Vazio = aviso padrão; ignorado nos arquivos sem assinatura |
 

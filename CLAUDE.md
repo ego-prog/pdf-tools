@@ -20,6 +20,25 @@ O principal cliente da API é o sistema Tiro a Tiro (`/var/www/projetos/tiroAtir
 - Configuração do nginx e do pool do PHP-FPM: `deploy/`. Para instalar, o
   usuário precisa rodar `sudo sh deploy/install.sh`.
 
+## Organização do código
+
+Cada assunto tem um dono em `src/`; quem chama não sabe como é feito. Antes de
+escrever, procure a função que já faz.
+
+- HTTP: `PdfApi` (chave e rotas), `PdfController` (a única lista de operações
+  e os campos de cada uma), `PdfRequest`, `PdfResponse`, `PdfApplication`
+  (workspace).
+- `PdfService`: só a ordem dos passos de cada operação.
+- `PdfProcess`: qpdf e Ghostscript, inclusive qual senha abre um PDF.
+- Passos: `PdfUpload`, `PdfImage`, `PdfMerge`, `PdfCompress` (níveis e escada
+  até `max_bytes`), `PdfRemovePassword`, `PdfInspector` (`/info`).
+- Assinatura: `PdfSignatureNotice` coordena `PdfSignatureReader`,
+  `PdfSignatureRemoval`, `PdfSignatureStamp` e `PdfCertificate`.
+- Interface: cada ferramenta é descrita na tabela `TOOLS` de `public/js/app.js`.
+
+O nginx serve a API direto desta pasta: uma edição pela metade derruba o
+Tiro a Tiro na hora.
+
 ## Regras do projeto (decididas pelo usuário)
 
 - **Nada fica gravado.** Uploads, arquivos intermediários e o resultado ficam
@@ -54,7 +73,9 @@ O principal cliente da API é o sistema Tiro a Tiro (`/var/www/projetos/tiroAtir
 - **Documentos reais.** O acervo em `tiroAtiro/uploads/documentos` contém
   dados pessoais. Use-o só para leitura e conferência por contagem, com as
   saídas em `/dev/shm` apagadas depois, e nunca imprima nomes nem CPFs.
-- **Commits.** Só quando o usuário pedir.
+- **Commits.** Ao terminar e testar uma tarefa, commit, push e merge na
+  `main`, sem perguntar (confirmado em 23/12/2026). Nunca reescrever
+  histórico.
 
 ## Integração com o Tiro a Tiro
 
@@ -78,9 +99,7 @@ O principal cliente da API é o sistema Tiro a Tiro (`/var/www/projetos/tiroAtir
   o proxy `/pdf-tools/` do Tiro a Tiro tem `proxy_read_timeout 330s` e
   `proxy_max_temp_file_size 0`. Mexer nesses arquivos exige o sudo do
   usuário.
-- Commitado em 23/12/2026: manter o carimbo, imagens, aviso nas três
-  operações, `max_bytes` no compactar, `/info`, `/rotate` e `notice[]` no
-  `/merge` (texto do chamador na faixa do assinado, pedido do Tiro a Tiro). Os
-  74 testes passam, mas a interface web ainda não foi testada no navegador.
+- Refatorado em 23/12/2026. Os testes (`php tests/run.php`) cobrem a
+  interface e a API; a tela foi conferida num Chromium sem janela.
 - Em aberto: no e-CNPJ, mostrar o nome e o CPF do responsável em vez da
   empresa e do CNPJ.
