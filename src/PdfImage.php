@@ -125,7 +125,7 @@ final class PdfImage
         $png = self::readPng((string) file_get_contents($file));
 
         if ($png === null) {
-            throw new PdfToolException('invalid_image', 'Não foi possível ler a imagem PNG.', 422);
+            throw self::unreadablePng();
         }
 
         if ($png['interlace'] !== 0 || in_array($png['colorType'], [4, 6], true) || $png['transparency']) {
@@ -168,7 +168,7 @@ final class PdfImage
         $source = @imagecreatefrompng($file);
 
         if ($source === false) {
-            throw new PdfToolException('invalid_image', 'Não foi possível ler a imagem PNG.', 422);
+            throw self::unreadablePng();
         }
 
         $canvas = imagecreatetruecolor($width, $height);
@@ -292,9 +292,9 @@ final class PdfImage
             default => [$w, 0, 0, $h, 0, 0],
         };
 
-        $matrix  = implode(' ', array_map(self::number(...), [$a, $b, $c, $d, $e + $x, $f + $y]));
+        $matrix  = PdfSyntax::matrix([$a, $b, $c, $d, $e + $x, $f + $y], 4);
         $content = "q {$matrix} cm /Im0 Do Q";
-        $media   = '[0 0 ' . self::number($pageWidth) . ' ' . self::number($pageHeight) . ']';
+        $media   = '[0 0 ' . PdfSyntax::matrix([$pageWidth, $pageHeight], 4) . ']';
 
         $handle = fopen($outputFile, 'wb');
 
@@ -332,11 +332,9 @@ final class PdfImage
         fclose($handle);
     }
 
-    private static function number(float|int $value): string
+    private static function unreadablePng(): PdfToolException
     {
-        $formatted = rtrim(rtrim(sprintf('%.4F', $value), '0'), '.');
-
-        return $formatted === '-0' ? '0' : $formatted;
+        return new PdfToolException('invalid_image', 'Não foi possível ler a imagem PNG.', 422);
     }
 
     private static function tooLarge(): PdfToolException

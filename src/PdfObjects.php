@@ -141,6 +141,17 @@ final class PdfObjects
         return json_decode(json_encode($value, JSON_THROW_ON_ERROR), false, 100000, JSON_THROW_ON_ERROR);
     }
 
+    /**
+     * Cópia do dicionário apontado por $value, para alterar sem mexer no
+     * que outras páginas compartilham; vazio se não houver um.
+     */
+    public function dictionaryCopy(mixed $value): stdClass
+    {
+        $copy = self::copy($this->resolve($value));
+
+        return $copy instanceof stdClass ? $copy : new stdClass();
+    }
+
     public function hasChanges(): bool
     {
         return $this->changed !== [] || $this->newStreams !== [];
