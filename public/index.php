@@ -77,6 +77,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET') {
                     <button
                         type="button"
                         class="tool-button"
+                        data-operation="ocr">
+                        PDF pesquisável
+                    </button>
+
+                    <button
+                        type="button"
+                        class="tool-button"
+                        data-operation="extract_text">
+                        Extrair texto
+                    </button>
+
+                    <button
+                        type="button"
+                        class="tool-button"
                         data-operation="info">
                         Informações
                     </button>
@@ -208,6 +222,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET') {
                 <div id="message" class="message"></div>
 
                 <dl id="infoResult" class="info-result" hidden></dl>
+
+                <div id="textResult" class="text-result" hidden>
+                    <textarea id="textContent" rows="18" readonly aria-label="Texto reconhecido"></textarea>
+                    <button type="button" class="secondary" id="copyText">Copiar texto</button>
+                </div>
 
             </section>
         </main>

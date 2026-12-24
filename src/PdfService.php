@@ -17,7 +17,8 @@ final class PdfService
 {
     public function __construct(
         private readonly PdfProcess $process,
-        private readonly PdfUpload $upload
+        private readonly PdfUpload $upload,
+        private readonly PdfOcr $reader
     ) {}
 
     /**
@@ -184,6 +185,60 @@ final class PdfService
     }
 
     /**
+     * PDF pesquisável: recebe PDF ou imagem e põe o texto reconhecido
+     * (PdfOcr) sobre as páginas digitalizadas. Sai sem senha; PDF assinado
+     * recebe o aviso, como nas demais operações que reescrevem o arquivo.
+     */
+    public function ocr(
+        string $workspace,
+        array $file,
+        string $password,
+        ?int $maxBytes = null
+    ): PdfResult {
+        $startedAt  = microtime(true);
+        $inputFile  = $this->readable($workspace, $file, $password);
+        $searchable = $workspace . '/pesquisavel.pdf';
+
+        $pages = $this->translating(
+            [$inputFile],
+            fn () => $this->reader->makeSearchable($inputFile, $searchable, $workspace, $startedAt)
+        );
+
+        $outputFile = $pages === [] ? $inputFile : $searchable;
+        $noticeFile = $this->applyNotice($workspace, $outputFile, '');
+        $signed     = [];
+
+        if ($noticeFile !== null) {
+            $outputFile = $noticeFile;
+            $signed     = [0];
+        }
+
+        $dpi = null;
+
+        if ($maxBytes !== null) {
+            [$outputFile, $dpi] = (new PdfCompress($this->process))->fitWithin($outputFile, $maxBytes, $startedAt);
+        }
+
+        return new PdfResult($outputFile, $signed, $dpi, $pages);
+    }
+
+    /**
+     * Texto de cada página de um PDF ou imagem, sem gerar arquivo.
+     *
+     * @return array{pages: int, ocr_pages: list<int>, text: list<string>}
+     */
+    public function extractText(string $workspace, array $file, string $password): array
+    {
+        $startedAt = microtime(true);
+        $inputFile = $this->readable($workspace, $file, $password);
+
+        return $this->translating(
+            [$inputFile],
+            fn () => $this->reader->extract($inputFile, $workspace, $startedAt)
+        );
+    }
+
+    /**
      * Informações de um PDF, sem gerar arquivo (PdfInspector).
      *
      * @return array<string, mixed>
@@ -297,6 +352,30 @@ final class PdfService
         }
 
         return new PdfResult($outputFile, $signed, $dpi);
+    }
+
+    /**
+     * Salva um PDF ou imagem como PDF legível pelas ferramentas de texto:
+     * imagem vira uma página, e o protegido sai sem criptografia.
+     */
+    private function readable(string $workspace, array $file, string $password): string
+    {
+        $inputFile = $this->upload->save($file, $workspace, 'entrada', ['pdf', 'jpeg', 'png']);
+
+        if (!str_ends_with($inputFile, '.pdf')) {
+            return $this->fromImage($workspace, $inputFile, 0);
+        }
+
+        $password = $this->requireOpeningPassword($inputFile, $password);
+
+        if ($this->process->isEncrypted($inputFile)) {
+            return $this->decrypt($workspace, $inputFile, $password);
+        }
+
+        // Arquivo ilegível é recusado aqui, com invalid_pdf.
+        $this->translating([$inputFile], fn () => $this->process->pageCount($inputFile, $workspace));
+
+        return $inputFile;
     }
 
     /** Troca a imagem salva por um PDF de uma página. */

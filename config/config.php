@@ -12,6 +12,12 @@ return [
         'qpdf' => '/usr/bin/qpdf',
         'ghostscript' => '/usr/bin/gs',
         'timeout' => '/usr/bin/timeout',
+        // Reconhecimento de texto (tesseract-ocr, tesseract-ocr-por e
+        // poppler-utils).
+        'tesseract' => '/usr/bin/tesseract',
+        'pdftotext' => '/usr/bin/pdftotext',
+        'pdfinfo' => '/usr/bin/pdfinfo',
+        'pdfimages' => '/usr/bin/pdfimages',
     ],
 
     // Tempo máximo (segundos) de cada execução do qpdf/gs.

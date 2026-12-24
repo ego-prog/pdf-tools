@@ -7,6 +7,7 @@ autenticada por chave (`/api/v1/*`). As operações são:
 - compactar;
 - remover senha;
 - girar páginas;
+- PDF pesquisável e extrair texto (OCR);
 - informações.
 
 O principal cliente da API é o sistema Tiro a Tiro (`/var/www/projetos/tiroAtiro`).
@@ -29,6 +30,10 @@ escrever, procure a função que já faz.
   e os campos de cada uma), `PdfRequest`, `PdfResponse`, `PdfApplication`
   (workspace).
 - `PdfService`: só a ordem dos passos de cada operação.
+- `PdfOcr`: que página precisa de OCR e como ela é reconhecida (Tesseract e
+  poppler). O leitor de documentos do Tiro a Tiro ainda é separado; a
+  passagem dele para cá está planejada em `docs/plano-leitor.md` e **só
+  acontece quando estiver funcionando perfeitamente**.
 - `PdfProcess`: qpdf e Ghostscript, inclusive qual senha abre um PDF.
 - Passos: `PdfUpload`, `PdfImage`, `PdfMerge`, `PdfCompress` (níveis e escada
   até `max_bytes`), `PdfRemovePassword`, `PdfInspector` (`/info`).
@@ -48,7 +53,8 @@ Tiro a Tiro na hora.
   navegador por streaming.
 - **O original nunca é alterado.** Toda operação trabalha numa cópia.
 - **Assinatura digital.** Toda operação que reescreve o PDF invalida a
-  assinatura: unir, compactar, remover senha e girar. Por isso:
+  assinatura: unir, compactar, remover senha, girar e tornar pesquisável. Por
+  isso:
   - o campo de assinatura é removido;
   - o carimbo visível original é mantido como parte da página. O carimbo
     não é substituído; foi pedido em 2026-11-13;

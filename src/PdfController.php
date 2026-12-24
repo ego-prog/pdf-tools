@@ -90,6 +90,17 @@ final class PdfController
                 PdfRequest::string('pages'),
                 PdfRequest::string('password')
             ),
+            'ocr' => static fn (PdfService $service, string $workspace) => $service->ocr(
+                $workspace,
+                PdfRequest::singleUpload('pdf'),
+                PdfRequest::string('password'),
+                PdfRequest::maxBytes('max_bytes')
+            ),
+            'extract_text' => static fn (PdfService $service, string $workspace) => $service->extractText(
+                $workspace,
+                PdfRequest::singleUpload('pdf'),
+                PdfRequest::string('password')
+            ),
             'info' => static fn (PdfService $service, string $workspace) => $service->info(
                 $workspace,
                 PdfRequest::singleUpload('pdf'),

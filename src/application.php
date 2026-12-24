@@ -11,8 +11,16 @@ $process = new PdfProcess(
     $config['process_timeout']
 );
 
+$ocr = new PdfOcr(
+    $process,
+    $config['tools']['tesseract'],
+    $config['tools']['pdftotext'],
+    $config['tools']['pdfinfo'],
+    $config['tools']['pdfimages']
+);
+
 return [
-    'service' => new PdfService($process, new PdfUpload()),
+    'service' => new PdfService($process, new PdfUpload(), $ocr),
     'application' => new PdfApplication(
         new PdfWorkspace($config['storage']['temporary_path'])
     ),

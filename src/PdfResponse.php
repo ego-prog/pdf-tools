@@ -14,6 +14,7 @@ final class PdfResponse
      * Cabeçalhos informativos (não alteram o PDF):
      *   X-Pdf-Signed-Documents: 0,2   arquivos assinados que receberam aviso
      *   X-Pdf-Compression-Dpi: 100    resolução usada para caber no limite
+     *   X-Pdf-Ocr-Pages: 1,3          páginas reconhecidas (só no ocr)
      */
     public static function pdf(PdfResult $result, string $filename = 'resultado.pdf'): void
     {
@@ -25,6 +26,10 @@ final class PdfResponse
 
         if ($result->compressionDpi !== null) {
             header('X-Pdf-Compression-Dpi: ' . $result->compressionDpi);
+        }
+
+        if ($result->ocrPages !== null) {
+            header('X-Pdf-Ocr-Pages: ' . implode(',', $result->ocrPages));
         }
 
         readfile($result->path);

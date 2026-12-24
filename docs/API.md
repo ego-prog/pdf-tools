@@ -1,7 +1,7 @@
 # PDF Tools — API v1
 
 Mesmas operações da interface (unir, imagem para PDF, compactar, remover
-senha, girar páginas e informações), para
+senha, girar páginas, PDF pesquisável, extrair texto e informações), para
 integração com outros sistemas, como o Tiro a Tiro.
 
 ## Endereço
@@ -163,6 +163,41 @@ Página fora do documento, intervalo invertido ou formato inválido dão
 `400 invalid_pages`. Quando a página está fora, a resposta traz também
 `pages`, o total de páginas do PDF.
 
+### `POST /ocr`
+
+Devolve o PDF **pesquisável**: o texto reconhecido é posto, invisível, sobre
+as páginas digitalizadas, sem refazer o conteúdo delas. Dá para buscar,
+selecionar e copiar.
+
+| Campo | Tipo | |
+|---|---|---|
+| `pdf` | arquivo | PDF, JPG ou PNG (a imagem vira uma página A4) |
+| `password` | texto | opcional; só para PDF que exige senha para abrir |
+| `max_bytes` | texto | opcional; igual ao do `/compress` |
+
+- Página que já tem texto não passa pelo OCR. Passa a que não tem texto
+  nenhum e a digitalizada: imagem em pelo menos metade dela e menos de 600
+  caracteres.
+- `X-Pdf-Ocr-Pages: 1,3` lista as páginas reconhecidas (a partir de 1);
+  vazio quando nenhuma precisou.
+- O PDF sai sem senha. PDF assinado recebe o aviso, como no `/compress`.
+
+### `POST /extract-text`
+
+Texto de cada página, sem gerar arquivo. Recebe `pdf` e `password`, como no
+`/ocr`.
+
+```json
+{"pages": 2, "ocr_pages": [2], "text": ["texto da página 1", "texto da página 2"]}
+```
+
+`ocr_pages` diz quais páginas foram lidas da imagem (a partir de 1): nelas o
+texto pode ter erros e deve ser conferido.
+
+**Limites das duas rotas:** 40 páginas para reconhecer por vez
+(`422 too_many_pages`) e 270 s no total (`504 timeout`). Uma página cheia
+leva cerca de 6 s; ajuste o tempo limite de quem chama.
+
 ### `POST /info`
 
 Lê um PDF sem gerar arquivo e responde em JSON. Serve para avisar antes de
@@ -205,7 +240,7 @@ senha errada dá `422 invalid_password`.
 ## Respostas
 
 **Sucesso:** `200`, com `Content-Type: application/pdf` e o PDF no corpo.
-A exceção é o `/info`, que responde em JSON.
+As exceções são o `/info` e o `/extract-text`, que respondem em JSON.
 
 **Erro:** sempre JSON, com um código estável em `error`:
 
@@ -221,7 +256,7 @@ as posições dos arquivos com problema (base 0, na ordem de `pdf[]` ou
 |---|---|---|
 | 400 | `invalid_request` | campo ausente ou com tipo errado, número de arquivos inválido, nível inválido |
 | 400 | `invalid_pdf` | o arquivo enviado não é PDF (compress, remove-password, rotate, info) |
-| 400 | `invalid_file` | no merge, arquivo que não é PDF, JPG nem PNG (`indices` quando há vários) |
+| 400 | `invalid_file` | no merge, ocr e extract-text, arquivo que não é PDF, JPG nem PNG (`indices` quando há vários) |
 | 400 | `invalid_image` | no image-to-pdf, arquivo que não é JPG nem PNG (`indices` quando há vários) |
 | 400 | `upload_failed` | falha no envio do arquivo |
 | 400 | `no_password` | remove-password em PDF sem criptografia |
@@ -235,7 +270,8 @@ as posições dos arquivos com problema (base 0, na ordem de `pdf[]` ou
 | 422 | `invalid_pdf` | PDF corrompido ou ilegível (`indices`) |
 | 422 | `invalid_image` | imagem corrompida ou ilegível (`indices` quando há vários) |
 | 422 | `image_too_large` | imagem com pixels demais para converter (`indices` quando há vários) |
-| 422 | `size_limit_exceeded` | resultado do merge, image-to-pdf ou compress não coube em `max_bytes` nem a 72 dpi (`max_bytes`, `smallest_bytes`) |
+| 422 | `too_many_pages` | ocr ou extract-text com mais de 40 páginas para reconhecer (`pages`, `max_pages`) |
+| 422 | `size_limit_exceeded` | resultado do merge, image-to-pdf, ocr ou compress não coube em `max_bytes` nem a 72 dpi (`max_bytes`, `smallest_bytes`) |
 | 500 | `internal_error` | erro inesperado (detalhes só no log do servidor) |
 | 503 | `api_disabled` | nenhuma chave de API cadastrada |
 | 504 | `timeout` | processamento excedeu o tempo limite (120 s por padrão) |

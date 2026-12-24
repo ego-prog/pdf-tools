@@ -559,6 +559,59 @@ try {
     $r = $api('merge', ['pdf[0]' => new CURLFile($plain), 'pdf[1]' => new CURLFile($ownerOnly), 'password[1]' => 'qualquer']);
     check('merge ignora senha de PDF que abre sem ela', $r['status'] === 200, $r['status'] . ' ' . substr($r['body'], 0, 200));
 
+    echo "Reconhecimento de texto\n";
+    $sentence = 'Comprovante de residencia na Rua das Laranjeiras 45';
+    $page     = $fixtures->pdf('pagina-texto', [['text' => $sentence]]);
+    $photo    = $data . '/pagina.jpg';
+    exec('gs -q -dSAFER -dBATCH -dNOPAUSE -sDEVICE=jpeg -r200 -sOutputFile=' . escapeshellarg($photo) . ' ' . escapeshellarg($page));
+
+    $scan = $data . '/escaneado-texto.pdf';
+    file_put_contents($scan, $api('image-to-pdf', ['image[0]' => new CURLFile($photo)])['body']);
+    $mixed = $data . '/misto.pdf';
+    exec('qpdf --empty --pages ' . escapeshellarg($page) . ' ' . escapeshellarg($scan) . ' -- ' . escapeshellarg($mixed));
+
+    $recognized = static fn (string $text): bool => str_contains($text, 'Laranjeiras');
+
+    $r = $api('extract-text', ['pdf' => new CURLFile($photo)]);
+    check('texto de uma foto', $r['status'] === 200 && ($r['error']['ocr_pages'] ?? null) === [1]
+        && $recognized($r['error']['text'][0] ?? ''), substr($r['body'], 0, 300));
+
+    $r = $api('extract-text', ['pdf' => new CURLFile($mixed)]);
+    check('só a página digitalizada passa pelo OCR', ($r['error']['ocr_pages'] ?? null) === [2] && ($r['error']['pages'] ?? null) === 2
+        && $recognized($r['error']['text'][0]) && $recognized($r['error']['text'][1]), substr($r['body'], 0, 300));
+
+    $r = $api('ocr', ['pdf' => new CURLFile($mixed)]);
+    check('PDF pesquisável: texto nas duas páginas', $r['status'] === 200 && ($r['headers']['x-pdf-ocr-pages'] ?? null) === '2'
+        && substr_count(pdfText(saveResult($data, $r)), 'Laranjeiras') === 2, $r['status'] . ' ' . substr($r['body'], 0, 200));
+
+    $rotated = $data . '/escaneado-girado.pdf';
+    exec('qpdf --rotate=+90 ' . escapeshellarg($scan) . ' ' . escapeshellarg($rotated));
+    $r = $api('ocr', ['pdf' => new CURLFile($rotated)]);
+    check('página digitalizada de lado é reconhecida', $r['status'] === 200 && $recognized(pdfText(saveResult($data, $r))), $r['status'] . ' ' . substr($r['body'], 0, 200));
+
+    $r = $api('ocr', ['pdf' => new CURLFile($page)]);
+    check('PDF com texto não passa pelo OCR', $r['status'] === 200 && ($r['headers']['x-pdf-ocr-pages'] ?? null) === '', $r['status'] . ' ' . substr($r['body'], 0, 200));
+
+    $r = $api('ocr', ['pdf' => new CURLFile($visible)]);
+    $result = saveResult($data, $r);
+    check('PDF assinado sai com aviso e sem campo de assinatura', ($r['headers']['x-pdf-signed-documents'] ?? null) === '0'
+        && signatureFieldCount($result) === 0 && str_contains(pdfText($result), 'Assinado digitalmente no original'), $r['status'] . ' ' . substr($r['body'], 0, 200));
+
+    $locked = $data . '/escaneado-senha.pdf';
+    exec('qpdf --encrypt --user-password=abc --owner-password=xyz --bits=256 -- ' . escapeshellarg($scan) . ' ' . escapeshellarg($locked));
+    $r = $api('extract-text', ['pdf' => new CURLFile($locked)]);
+    check('sem a senha → password_required', $r['status'] === 422 && ($r['error']['error'] ?? '') === 'password_required', $r['body']);
+    $r = $api('ocr', ['pdf' => new CURLFile($locked), 'password' => 'abc']);
+    check('com a senha, sai pesquisável e sem senha', $r['status'] === 200 && $recognized(pdfText(saveResult($data, $r))), $r['status'] . ' ' . substr($r['body'], 0, 200));
+
+    $r = $api('ocr', ['pdf' => new CURLFile($corrupt)]);
+    check('ocr em PDF corrompido → 422 invalid_pdf', $r['status'] === 422 && ($r['error']['error'] ?? '') === 'invalid_pdf', $r['body']);
+
+    $long = $data . '/quarenta-e-uma.pdf';
+    exec('qpdf --empty --pages ' . str_repeat(escapeshellarg($scan) . ' ', 41) . '-- ' . escapeshellarg($long));
+    $r = $api('extract-text', ['pdf' => new CURLFile($long)]);
+    check('mais de 40 páginas para reconhecer → 422', $r['status'] === 422 && ($r['error']['error'] ?? '') === 'too_many_pages', substr($r['body'], 0, 300));
+
     check('workspace limpo', glob($work . '/*') === []);
 } finally {
     proc_terminate($server);

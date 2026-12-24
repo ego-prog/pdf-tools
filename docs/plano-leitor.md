@@ -1,0 +1,73 @@
+# Plano: o reconhecimento de texto passa do Tiro a Tiro para o PDF Tools
+
+Pedido do usuário em 23/12/2026. **Regra: só migrar quando estiver
+funcionando perfeitamente.** Até lá o leitor do Tiro a Tiro
+(`tiroAtiro/deploy/leitor/leitor.py`) continua sendo o único em uso, e a
+volta para ele tem de ser possível a qualquer momento.
+
+## O que o leitor faz hoje
+
+- Texto do PDF (`pdftotext`) e decisão de quando vale fazer OCR, com regras
+  para RG e CRAF escaneados.
+- Verificação da assinatura (`pdfsig`): íntegra, documento todo, quem
+  assinou, ICP-Brasil.
+- OCR a 400 dpi, nos modos 3 e 11, nas 3 primeiras páginas; passadas extras
+  para fundo estampado.
+- Leitura campo a campo por recorte: CNH da SENATRAN, CIN de SP e CRAF em
+  papel.
+- Arquivos de até 15 MB, PDF, JPG, PNG ou WebP.
+- Dois serviços isolados do systemd, sem rede e com usuário descartável: um
+  para o escritório e a extensão (porta 8765) e outro, por socket, para o
+  que o cliente manda pelo link.
+
+O Tiro a Tiro interpreta o resultado (`includes/leitura_*.php`).
+
+## Divisão de responsabilidade
+
+| Assunto | Dono depois da migração |
+|---|---|
+| Ler o arquivo: texto, OCR, tratamento da imagem, recortes, assinatura | PDF Tools |
+| Entender o documento: tipo, campos, conferência, o que gravar | Tiro a Tiro |
+
+## Caminho proposto: mudar de casa sem reescrever
+
+1. **Levar o `leitor.py` como está para o PDF Tools**, com os mesmos
+   serviços isolados e a mesma resposta (`texto`, `ocr[].psm3…`, `cin`,
+   `cnh_senatran`, `craf_papel`, `assinatura`). No Tiro a Tiro muda só o
+   endereço. Instalar os serviços exige `sudo`.
+2. **Comparar os dois** sobre o acervo, com o antigo ainda em uso: a mesma
+   entrada nos dois, comparando o JSON e, o que mais importa, os campos que o
+   Tiro a Tiro extrai dele. Só contagens, saídas em `/dev/shm` apagadas ao
+   fim, sem imprimir nomes nem CPFs.
+3. **Virar o leitor do escritório**, com o antigo ainda instalado.
+4. **Virar o leitor do cliente** (socket isolado).
+5. **Retirar o antigo** do Tiro a Tiro.
+6. Só então melhorar: juntar o que se repete com `PdfOcr` e
+   `PdfSignatureReader`, com a comparação do passo 2 como prova.
+
+## O que "funcionando perfeitamente" quer dizer
+
+Para passar do passo 2 ao 3:
+
+- nenhum campo extraído diferente em todo o acervo (diferença explicada e
+  melhor que a anterior conta como acerto);
+- nenhum arquivo que o antigo lia e o novo recusa;
+- tempo por documento não pior;
+- testes de leitura do Tiro a Tiro passando contra o novo;
+- isolamento conferido: sem rede, sem acesso a `/var/www` e `/home`, e um
+  processo por arquivo;
+- arquivos temporários em memória, como manda a regra do PDF Tools.
+
+Do 4 ao 5: duas semanas de uso sem precisar voltar.
+
+## O que não muda
+
+Os arquivos do cliente continuam só no leitor isolado. Eles não passam pela
+API nem pela tela do PDF Tools, que rodam com rede e como `www-data`.
+
+## A decidir
+
+- Mover o código em Python como está (proposto) ou reescrever em PHP já na
+  mudança. Reescrever junta o código mais cedo, mas a comparação deixa de
+  separar erro de tradução de diferença de ambiente.
+- O prazo de observação antes de retirar o antigo (proposto: duas semanas).

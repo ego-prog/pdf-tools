@@ -9,6 +9,9 @@ const rotateOptions = byId('rotateOptions');
 const rotateAngle = byId('rotateAngle');
 const rotatePages = byId('rotatePages');
 const infoResult = byId('infoResult');
+const textResult = byId('textResult');
+const textContent = byId('textContent');
+const copyText = byId('copyText');
 
 const mergeButton = byId('mergeButton');
 const clearButton = byId('clearButton');
@@ -34,6 +37,14 @@ const ONE_PDF = {
     accepts: [PDF],
     title: 'Selecione um arquivo PDF',
     text: 'Clique aqui ou arraste um PDF para esta área.',
+};
+
+// PDF ou uma foto do documento: o que as ferramentas de texto recebem.
+const ONE_DOCUMENT = {
+    accepts: [PDF, IMAGE],
+    title: 'Selecione um PDF ou uma imagem',
+    text: 'Clique aqui ou arraste um PDF, JPG ou PNG para esta área.',
+    wrongType: 'Selecione um PDF ou uma imagem JPG ou PNG.',
 };
 
 /* ------------------------------------------------------------
@@ -102,6 +113,21 @@ const TOOLS = {
         progress: 'Girando páginas...',
         success: 'Páginas giradas com sucesso.',
     },
+    ocr: {
+        ...ONE_DOCUMENT,
+        maxSize: true,
+        button: 'Tornar pesquisável',
+        progress: 'Reconhecendo o texto... leva alguns segundos por página.',
+        success: 'PDF pesquisável criado.',
+    },
+    extract_text: {
+        ...ONE_DOCUMENT,
+        button: 'Extrair texto',
+        progress: 'Reconhecendo o texto... leva alguns segundos por página.',
+        respond: async response => {
+            showText(await response.json());
+        },
+    },
     info: {
         ...ONE_PDF,
         text: 'Mostra páginas, tamanho, senha e assinaturas, sem alterar o arquivo.',
@@ -147,7 +173,7 @@ function setOperation(newOperation) {
         }
     }
 
-    infoResult.hidden = true;
+    hideResults();
     sizeOptions.hidden = !tool.maxSize;
     updateLevel();
     singlePasswordOptions.hidden = Boolean(tool.list);
@@ -241,6 +267,38 @@ function showInfo(info) {
 }
 
 /* ------------------------------------------------------------
+ * Texto extraído
+ * ---------------------------------------------------------- */
+function showText({ text, ocr_pages: ocrPages }) {
+    textContent.value = text.length > 1
+        ? text.map((page, index) => `--- Página ${index + 1} ---\n${page}`).join('\n\n')
+        : text[0] ?? '';
+    textResult.hidden = false;
+
+    if (textContent.value.trim() === '') {
+        showMessage('Nenhum texto foi encontrado no documento.', 'error');
+    } else if (ocrPages.length > 0) {
+        showMessage('Texto reconhecido a partir da imagem: confira antes de usar.', 'success');
+    } else {
+        showMessage('Texto extraído.', 'success');
+    }
+}
+
+// Apaga o que foi mostrado na tela sobre o arquivo anterior.
+function hideResults() {
+    infoResult.hidden = true;
+    textResult.hidden = true;
+    textContent.value = '';
+}
+
+copyText.addEventListener('click', () => {
+    // select + execCommand: o navigator.clipboard não existe em HTTP.
+    textContent.select();
+    document.execCommand('copy');
+    showMessage('Texto copiado.', 'success');
+});
+
+/* ------------------------------------------------------------
  * Mensagens
  * ---------------------------------------------------------- */
 function showMessage(text, type) {
@@ -261,11 +319,12 @@ function addFiles(selectedFiles) {
         const file = selectedFiles[0];
 
         if (!file || !acceptedTypes().includes(file.type)) {
-            showMessage('Selecione um arquivo PDF.', 'error');
+            showMessage(tool.wrongType ?? 'Selecione um arquivo PDF.', 'error');
             return;
         }
 
         files = [{ file: file, password: '' }];
+        hideResults();
         renderFiles();
         clearMessage();
         return;
@@ -504,7 +563,7 @@ dropzone.addEventListener('drop', event => {
 clearButton.addEventListener('click', () => {
     files = [];
     singlePassword.value = '';
-    infoResult.hidden = true;
+    hideResults();
     renderFiles();
     clearMessage();
     clearPasswordHighlights();
@@ -531,6 +590,12 @@ function resultNotes(response) {
             'vale na cópia: os carimbos foram mantidos e um aviso foi ' +
             'incluído na borda das páginas.'
         );
+    }
+
+    const ocrPages = response.headers.get('X-Pdf-Ocr-Pages');
+
+    if (ocrPages === '') {
+        notes.push('O documento já tinha texto em todas as páginas.');
     }
 
     const dpi = response.headers.get('X-Pdf-Compression-Dpi');
