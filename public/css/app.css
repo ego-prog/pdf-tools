@@ -94,6 +94,7 @@ h1 {
 
 /* Opções de compactação */
 .compression-options,
+.merge-options,
 .rotate-options,
 .size-options,
 .single-password-options {
@@ -104,12 +105,14 @@ h1 {
 
 /* Aplica display: flex SÓ quando NÃO estiver escondido */
 .compression-options:not([hidden]),
+.merge-options:not([hidden]),
 .rotate-options:not([hidden]),
 .size-options:not([hidden]),
 .single-password-options:not([hidden]) {
     display: flex;
 }
 
+.merge-options small,
 .size-options small {
     color: #666;
 }

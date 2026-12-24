@@ -24,8 +24,9 @@ final class PdfSignatureStamp
 
     /**
      * @param string $text texto do chamador para a faixa (vazio = aviso padrão)
+     * @param bool   $forA4 a página ainda será reduzida para A4 (PdfA4)
      */
-    public function draw(PdfObjects $objects, array $pages, array $widgets, array $signatures, string $text): void
+    public function draw(PdfObjects $objects, array $pages, array $widgets, array $signatures, string $text, bool $forA4 = false): void
     {
         $fontRef = $objects->add((object) [
             '/Type'     => '/Font',
@@ -77,7 +78,7 @@ final class PdfSignatureStamp
             // Faixa na borda, salvo se os avisos acima já citam todas as
             // assinaturas do documento.
             if (count($covered) < count($signatures)) {
-                $operators .= $this->marginNotice($pageDict, $page, $marginText);
+                $operators .= $this->marginNotice($pageDict, $page, $marginText, $forA4);
             }
 
             $this->appendContent($objects, $page, $pageDict, $operators, $fontRef, $stamps);
@@ -220,24 +221,27 @@ final class PdfSignatureStamp
      * Acrescenta uma faixa à borda inferior (na orientação de leitura) da
      * página e desenha o aviso nela. Aumenta /MediaBox e /CropBox.
      */
-    private function marginNotice(stdClass $pageDict, array $page, string $text): string
+    private function marginNotice(stdClass $pageDict, array $page, string $text, bool $forA4): string
     {
         $visible = $page['cropBox'] ?? $page['mediaBox'];
         $rotate  = $page['rotate'];
 
-        $readingWidth = $rotate % 180 === 0
-            ? $visible[2] - $visible[0]
-            : $visible[3] - $visible[1];
+        [$readingWidth, $readingHeight] = PdfPages::visibleSize($page);
+
+        // Medidas da faixa ampliadas na proporção em que a página vai encolher.
+        $zoom       = $forA4 ? 1 / PdfA4::scale($readingWidth, $readingHeight) : 1.0;
+        $fontSize   = self::MARGIN_FONT_SIZE * $zoom;
+        $lineHeight = self::MARGIN_LINE_HEIGHT * $zoom;
+        $paddingY   = self::MARGIN_PADDING_Y * $zoom;
 
         $encoded = PdfHelvetica::encode($text);
         $lines   = PdfHelvetica::wrap(
             $encoded,
-            self::MARGIN_FONT_SIZE,
-            max(10.0, $readingWidth - 2 * self::MARGIN_PADDING_X)
+            $fontSize,
+            max(10.0, $readingWidth - 2 * self::MARGIN_PADDING_X * $zoom)
         );
 
-        $height = 2 * self::MARGIN_PADDING_Y + self::MARGIN_FONT_SIZE * 0.93
-            + (count($lines) - 1) * self::MARGIN_LINE_HEIGHT;
+        $height = 2 * $paddingY + $fontSize * 0.93 + (count($lines) - 1) * $lineHeight;
 
         // Faixa fora da área atual, no lado que fica embaixo na leitura.
         [$x0, $y0, $x1, $y1] = $visible;
@@ -266,13 +270,13 @@ final class PdfSignatureStamp
 
         [$matrix, $width, $stripHeight] = self::orient($strip, $rotate);
 
-        $top = $stripHeight - self::MARGIN_PADDING_Y - self::MARGIN_FONT_SIZE * 0.72;
+        $top = $stripHeight - $paddingY - $fontSize * 0.72;
 
         return 'q ' . PdfSyntax::matrix($matrix) . " cm\n"
             . '1 g 0 0 ' . PdfSyntax::number($width) . ' ' . PdfSyntax::number($stripHeight) . " re f\n"
             . '0.55 G 0.6 w 0 ' . PdfSyntax::number($stripHeight) . ' m ' . PdfSyntax::number($width) . ' '
             . PdfSyntax::number($stripHeight) . " l S\n"
-            . self::textLines($lines, self::MARGIN_FONT_SIZE, self::MARGIN_LINE_HEIGHT, $width, $top)
+            . self::textLines($lines, $fontSize, $lineHeight, $width, $top)
             . "Q\n";
     }
 

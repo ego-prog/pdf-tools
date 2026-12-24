@@ -218,6 +218,47 @@ try {
     check('nenhum assinado', ($r['headers']['x-pdf-signed-documents'] ?? null) === '');
     check('sem compactação', !isset($r['headers']['x-pdf-compression-dpi']));
 
+    echo "Merge em A4\n";
+    // Tamanho de cada página, como "595x842".
+    $sizes = static function (string $file): array {
+        preg_match_all('/Page\s+\d+ size:\s+([\d.]+) x ([\d.]+)(?:.*\n)+?Page\s+\d+ rot:\s+(\d+)/', (string) shell_exec('pdfinfo -f 1 -l 99 ' . escapeshellarg($file)), $m, PREG_SET_ORDER);
+
+        return array_map(static fn (array $p): string => $p[3] % 180 === 0
+            ? round((float) $p[1]) . 'x' . round((float) $p[2])
+            : round((float) $p[2]) . 'x' . round((float) $p[1]), $m);
+    };
+    // Largura e altura da primeira ocorrência de uma palavra, como desenhada.
+    $word = static function (string $file, string $word): array {
+        preg_match('/xMin="([\d.]+)" yMin="([\d.]+)" xMax="([\d.]+)" yMax="([\d.]+)">' . $word . '</', (string) shell_exec('pdftotext -bbox ' . escapeshellarg($file) . ' -'), $m);
+
+        return $m === [] ? [0.0, 0.0] : [$m[3] - $m[1], $m[4] - $m[2]];
+    };
+
+    $big    = $fixtures->pdf('grande', [['size' => [1190, 1684], 'text' => 'Gigante', 'link' => true]]);
+    $small  = $fixtures->pdf('pequena', [['size' => [420, 800], 'text' => 'Miudinha']]);
+    $wide   = $fixtures->pdf('deitada', [['size' => [1600, 900], 'text' => 'Deitada'], ['size' => [842, 1191], 'rotate' => 90, 'text' => 'Girada']]);
+    $r      = merge($port, [$big, $small, $wide, $plain]);
+    $result = saveResult($data, $r);
+    check('todas as páginas em A4, em pé ou deitada', $sizes($result) === ['595x842', '595x842', '842x595', '842x595', '595x842'], $r['status'] . ' ' . implode(' ', $sizes($result)));
+    check('página maior é reduzida', abs($word($result, 'Gigante')[0] / $word($big, 'Gigante')[0] - 0.5) < 0.02);
+    check('página menor não é ampliada', abs($word($result, 'Miudinha')[0] / $word($small, 'Miudinha')[0] - 1) < 0.02);
+    check('link continua no resultado', str_contains((string) shell_exec('qpdf --json ' . escapeshellarg($result)), 'exemplo.invalid'));
+
+    $r = post($port, ['pdf[0]' => new CURLFile($big), 'pdf[1]' => new CURLFile($small), 'page_size' => 'original'], '/api/v1/merge', 'chave-de-teste');
+    check('page_size=original mantém os tamanhos', $sizes(saveResult($data, $r)) === ['1190x1684', '420x800'], $r['status'] . ' ' . substr($r['body'], 0, 200));
+    $r = post($port, ['pdf[0]' => new CURLFile($big), 'pdf[1]' => new CURLFile($small), 'page_size' => 'carta'], '/api/v1/merge', 'chave-de-teste');
+    check('page_size desconhecido → 400', $r['status'] === 400 && str_contains($r['body'], 'invalid_request'), $r['status'] . ' ' . $r['body']);
+
+    $bigSigned = $fixtures->pdf('assinado-grande', [['size' => [2480, 3508], 'signatures' => [['rect' => [330, 60, 560, 130], 'name' => 'Fulano de Tal', 'date' => $date, 'cn' => 'FULANO DE TAL:98765432100']]]]);
+    $result    = saveResult($data, merge($port, [$bigSigned, $visible]));
+    $heights   = [];
+    preg_match_all('/yMin="([\d.]+)" xMax="[\d.]+" yMax="([\d.]+)">Assinado</', (string) shell_exec('pdftotext -bbox ' . escapeshellarg($result) . ' -'), $found, PREG_SET_ORDER);
+    foreach ($found as $m) {
+        $heights[] = $m[2] - $m[1];
+    }
+    check('assinado grande sai em A4', $sizes($result) === ['595x842', '595x842', '595x842'], implode(' ', $sizes($result)));
+    check('aviso continua legível na página reduzida', count($heights) === 3 && min($heights) > 0.85 * max($heights), json_encode($heights));
+
     echo "Merge com assinaturas\n";
     $r = merge($port, [$plain, $visible, $hidden]);
     check('status 200', $r['status'] === 200, (string) $r['status'] . ' ' . $r['body']);

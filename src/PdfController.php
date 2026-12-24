@@ -64,7 +64,8 @@ final class PdfController
                 PdfRequest::uploads('pdf'),
                 PdfRequest::stringList('password', 'pdf'),
                 PdfRequest::maxBytes('max_bytes'),
-                PdfRequest::stringList('notice', 'pdf')
+                PdfRequest::stringList('notice', 'pdf'),
+                PdfRequest::string('page_size', 'a4')
             ),
             'image_to_pdf' => static fn (PdfService $service, string $workspace) => $service->imageToPdf(
                 $workspace,

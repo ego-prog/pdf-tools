@@ -154,6 +154,22 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET') {
                 </div>
 
                 <div
+                    class="merge-options"
+                    id="mergeOptions">
+
+                    <label>
+                        <input type="checkbox" id="pageA4" checked>
+                        Padronizar as páginas em A4
+                    </label>
+
+                    <small>
+                        Páginas maiores são reduzidas para caber; as menores
+                        ficam no tamanho original, centralizadas na folha.
+                    </small>
+
+                </div>
+
+                <div
                     class="size-options"
                     id="sizeOptions">
 

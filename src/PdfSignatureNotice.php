@@ -39,10 +39,13 @@ final class PdfSignatureNotice
      * $text: texto do chamador para a faixa, no lugar do aviso padrão
      * (vazio = padrão).
      *
+     * $forA4: o resultado ainda vai para folhas A4 (PdfA4); em página que
+     * será reduzida, a faixa é desenhada maior para continuar legível.
+     *
      * @return int Número de assinaturas encontradas. 0 = PDF sem
      *             assinatura; nada é gravado.
      */
-    public function apply(string $inputFile, string $outputFile, string $password = '', string $text = ''): int
+    public function apply(string $inputFile, string $outputFile, string $password = '', string $text = '', bool $forA4 = false): int
     {
         $workDirectory = dirname($outputFile);
         $text          = self::callerText($text);
@@ -58,7 +61,7 @@ final class PdfSignatureNotice
             }
 
             (new PdfSignatureRemoval())->remove($objects, $pages, $widgets);
-            (new PdfSignatureStamp())->draw($objects, $pages, $widgets, $signatures, $text);
+            (new PdfSignatureStamp())->draw($objects, $pages, $widgets, $signatures, $text, $forA4);
 
             file_put_contents($updateFile, $objects->updateJson());
 

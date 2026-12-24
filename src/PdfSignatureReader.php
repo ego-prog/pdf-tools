@@ -25,84 +25,11 @@ final class PdfSignatureReader
      */
     public function read(string $inputFile, string $jsonFile, string $password): array
     {
-        try {
-            $this->process->runQpdf(
-                [...PdfProcess::inputArguments($inputFile, $password), '--json-output', '--json-stream-data=none', $jsonFile],
-                dirname($jsonFile),
-                allowWarnings: true
-            );
+        [$objects, $pages] = PdfPages::read($this->process, $inputFile, $jsonFile, $password);
 
-            $objects = new PdfObjects((string) file_get_contents($jsonFile));
-        } finally {
-            @unlink($jsonFile);
-        }
-
-        $pages   = $this->pages($objects);
         $widgets = $this->signatureWidgets($objects, $pages);
 
         return [$objects, $pages, $widgets, $this->signatures($objects, $widgets)];
-    }
-
-    /**
-     * Páginas na ordem do documento, com os atributos herdados resolvidos.
-     *
-     * @return list<array{ref: string, mediaBox: array, cropBox: ?array, rotate: int, resources: mixed}>
-     */
-    private function pages(PdfObjects $objects): array
-    {
-        $root  = $objects->resolve($objects->trailer()->{'/Root'} ?? null);
-        $pages = [];
-
-        if (!$root instanceof stdClass) {
-            return [];
-        }
-
-        $visited = [];
-        $walk    = function (mixed $nodeRef, array $inherited, int $depth) use (&$walk, &$pages, &$visited, $objects): void {
-            if (!PdfObjects::isRef($nodeRef) || isset($visited[$nodeRef]) || $depth > 64) {
-                return;
-            }
-
-            $visited[$nodeRef] = true;
-            $node = $objects->resolve($nodeRef);
-
-            if (!$node instanceof stdClass) {
-                return;
-            }
-
-            foreach (['/MediaBox', '/CropBox', '/Rotate', '/Resources'] as $key) {
-                if (property_exists($node, $key)) {
-                    $inherited[$key] = $node->{$key};
-                }
-            }
-
-            $kids = $objects->resolve($node->{'/Kids'} ?? null);
-
-            if (is_array($kids) && ($node->{'/Type'} ?? '/Pages') !== '/Page') {
-                foreach ($kids as $kid) {
-                    $walk($kid, $inherited, $depth + 1);
-                }
-
-                return;
-            }
-
-            $mediaBox = self::box($objects->resolve($inherited['/MediaBox'] ?? null))
-                ?? [0.0, 0.0, 612.0, 792.0];
-            $cropBox  = self::box($objects->resolve($inherited['/CropBox'] ?? null));
-            $rotate   = $objects->resolve($inherited['/Rotate'] ?? 0);
-
-            $pages[] = [
-                'ref'       => $nodeRef,
-                'mediaBox'  => $mediaBox,
-                'cropBox'   => $cropBox,
-                'rotate'    => ((int) (is_numeric($rotate) ? $rotate : 0) % 360 + 360) % 360,
-                'resources' => $inherited['/Resources'] ?? null,
-            ];
-        };
-
-        $walk($root->{'/Pages'} ?? null, [], 0);
-
-        return $pages;
     }
 
     /**
@@ -158,7 +85,7 @@ final class PdfSignatureReader
                     continue;
                 }
 
-                $rect  = self::box($objects->resolve($widget->{'/Rect'} ?? null));
+                $rect  = PdfPages::box($objects->resolve($widget->{'/Rect'} ?? null));
                 $flags = (int) ($objects->resolve($widget->{'/F'} ?? 0) ?? 0);
 
                 $widgets[] = [
@@ -202,7 +129,7 @@ final class PdfSignatureReader
             return null;
         }
 
-        $bbox   = self::box($objects->resolve($form->{'/BBox'} ?? null));
+        $bbox   = PdfPages::box($objects->resolve($form->{'/BBox'} ?? null));
         $matrix = $objects->resolve($form->{'/Matrix'} ?? null);
 
         if (!is_array($matrix) || count($matrix) !== 6 || array_filter($matrix, static fn ($n) => !is_int($n) && !is_float($n)) !== []) {
@@ -279,23 +206,5 @@ final class PdfSignatureReader
         [, $year, $month, $day] = $match;
 
         return checkdate((int) $month, (int) $day, (int) $year) ? "{$day}/{$month}/{$year}" : '';
-    }
-
-    /** Retângulo normalizado [x0, y0, x1, y1] ou null. */
-    private static function box(mixed $value): ?array
-    {
-        if (!is_array($value) || count($value) !== 4) {
-            return null;
-        }
-
-        foreach ($value as $number) {
-            if (!is_int($number) && !is_float($number)) {
-                return null;
-            }
-        }
-
-        [$a, $b, $c, $d] = array_map('floatval', $value);
-
-        return [min($a, $c), min($b, $d), max($a, $c), max($b, $d)];
     }
 }

@@ -19,7 +19,7 @@ final class Fixtures
     /**
      * PDF com uma página por item de $pages.
      *
-     * Cada página: ['rotate' => 0, 'text' => '...', 'signatures' => [
+     * Cada página: ['rotate' => 0, 'size' => [595, 842], 'link' => false, 'text' => '...', 'signatures' => [
      *     ['rect' => [x0, y0, x1, y1], 'name' => '...', 'date' => 'D:...',
      *      'cn' => 'NOME:CPF', 'kid' => false, 'hidden' => false, 'appearance' => true],
      * ]]
@@ -77,10 +77,15 @@ final class Fixtures
                 $fields[] = "{$fieldId} 0 R";
             }
 
+            if ($page['link'] ?? false) {
+                $annots[] = $add('<< /Type /Annot /Subtype /Link /Rect [40 750 300 780] /A << /S /URI /URI (https://exemplo.invalid/) >> >>') . ' 0 R';
+            }
+
+            $size = implode(' ', $page['size'] ?? [595, 842]);
             $rotate = isset($page['rotate']) ? ' /Rotate ' . $page['rotate'] : '';
             $annotsEntry = $annots === [] ? '' : ' /Annots [' . implode(' ', $annots) . ']';
 
-            $objects[$pageId - 1] = "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842]{$rotate}"
+            $objects[$pageId - 1] = "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {$size}]{$rotate}"
                 . " /Contents {$contentId} 0 R /Resources << /Font << /F1 3 0 R >> >>{$annotsEntry} >>";
             $kids[] = "{$pageId} 0 R";
         }

@@ -19,6 +19,9 @@ const clearButton = byId('clearButton');
 const compressionOptions = byId('compressionOptions');
 const compressionLevel = byId('compressionLevel');
 
+const mergeOptions = byId('mergeOptions');
+const pageA4 = byId('pageA4');
+
 const sizeOptions = byId('sizeOptions');
 const maxSize = byId('maxSize');
 
@@ -66,6 +69,8 @@ const TOOLS = {
         fileField: 'pdf[]',
         passwords: true,
         maxSize: true,
+        options: mergeOptions,
+        fields: () => ({ page_size: pageA4.checked ? 'a4' : 'original' }),
         accepts: [PDF, IMAGE],
         title: 'Selecione os arquivos PDF ou imagens',
         text: 'Clique aqui ou arraste os arquivos para esta área. ' +
@@ -642,10 +647,10 @@ function buildForm() {
     } else {
         formData.append('pdf', files[0].file);
         formData.append('password', singlePassword.value);
+    }
 
-        for (const [name, value] of Object.entries(tool.fields?.() ?? {})) {
-            formData.append(name, value);
-        }
+    for (const [name, value] of Object.entries(tool.fields?.() ?? {})) {
+        formData.append(name, value);
     }
 
     const limit = maxBytes();

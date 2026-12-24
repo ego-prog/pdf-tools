@@ -27,7 +27,8 @@ final class PdfService
      *
      * PDFs com assinatura digital entram com o aviso (PdfSignatureNotice).
      * Com $maxBytes, o resultado é compactado progressivamente até caber
-     * no limite.
+     * no limite. Com $pageSize "a4", as páginas saem em folhas A4 (PdfA4);
+     * com "original", cada uma mantém o seu tamanho.
      *
      * @param list<array>        $files
      * @param array<int, string> $passwords Índice do arquivo => senha
@@ -38,8 +39,13 @@ final class PdfService
         array $files,
         array $passwords,
         ?int $maxBytes = null,
-        array $notices = []
+        array $notices = [],
+        string $pageSize = 'a4'
     ): PdfResult {
+        if (!in_array($pageSize, ['a4', 'original'], true)) {
+            throw new PdfToolException('invalid_request', 'O tamanho de página deve ser a4 ou original.');
+        }
+
         if (count($files) < 2) {
             throw new PdfToolException(
                 'invalid_request',
@@ -47,7 +53,7 @@ final class PdfService
             );
         }
 
-        return $this->assemble($workspace, $files, $passwords, $maxBytes, ['pdf', 'jpeg', 'png'], $notices);
+        return $this->assemble($workspace, $files, $passwords, $maxBytes, ['pdf', 'jpeg', 'png'], $notices, $pageSize === 'a4');
     }
 
     /**
@@ -272,7 +278,8 @@ final class PdfService
         array $passwords,
         ?int $maxBytes,
         array $accept,
-        array $notices = []
+        array $notices = [],
+        bool $a4 = false
     ): PdfResult {
         $startedAt  = microtime(true);
         $inputFiles = [];
@@ -317,7 +324,7 @@ final class PdfService
         $signed = [];
 
         foreach ($opening as $index => $password) {
-            $noticeFile = $this->applyNotice($workspace, $inputFiles[$index], $password, $notices[$index] ?? '', $index);
+            $noticeFile = $this->applyNotice($workspace, $inputFiles[$index], $password, $notices[$index] ?? '', $index, $a4);
 
             if ($noticeFile !== null) {
                 $inputFiles[$index] = $noticeFile;
@@ -343,6 +350,17 @@ final class PdfService
                 $outputFile,
                 $filePasswords
             ));
+        }
+
+        // Antes da compactação: o limite vale para o que sai.
+        if ($a4) {
+            $sheetsFile = $workspace . '/a4.pdf';
+            $fitted     = $this->translating(
+                [$outputFile],
+                fn () => (new PdfA4($this->process))->fit($outputFile, $sheetsFile)
+            );
+
+            $outputFile = $fitted ? $sheetsFile : $outputFile;
         }
 
         $dpi = null;
@@ -407,13 +425,14 @@ final class PdfService
         string $inputFile,
         string $password,
         string $text = '',
-        int $index = 0
+        int $index = 0,
+        bool $forA4 = false
     ): ?string {
         $noticeFile = $workspace . '/aviso-' . $index . '.pdf';
 
         $signatures = $this->translating(
             [$index => $inputFile],
-            fn () => (new PdfSignatureNotice($this->process))->apply($inputFile, $noticeFile, $password, $text)
+            fn () => (new PdfSignatureNotice($this->process))->apply($inputFile, $noticeFile, $password, $text, $forA4)
         );
 
         return $signatures > 0 ? $noticeFile : null;

@@ -54,6 +54,14 @@ não pelo nome nem pelo MIME.
 | `password[]` | texto | opcional; na mesma posição do PDF correspondente (vazio se não houver; ignorado nas imagens e nos PDFs que abrem sem senha) |
 | `max_bytes` | texto | opcional; tamanho máximo do resultado, em bytes. Sem ele, nada é compactado |
 | `notice[]` | texto | opcional; na mesma posição do PDF. Se ele for assinado, este texto (até 300 caracteres) vai na faixa da borda no lugar do aviso padrão. Vazio = aviso padrão; ignorado nos arquivos sem assinatura |
+| `page_size` | texto | opcional; `a4` (padrão) ou `original` |
+
+**Páginas em A4.** Por padrão, todas as páginas do resultado são folhas A4, em
+pé ou deitadas conforme cada uma. Página maior é reduzida para caber; menor
+fica no tamanho original, centralizada. O conteúdo não é redesenhado (texto e
+resolução são preservados). Num PDF assinado, a faixa do aviso é desenhada já
+na proporção da redução, para continuar legível. Com `page_size=original`,
+cada página mantém o seu tamanho.
 
 **Tamanho máximo.** Se o PDF unido passar de `max_bytes`, ele é compactado
 com resolução cada vez menor — 150, 125, 100, 85 e 72 dpi — até caber. 72 dpi

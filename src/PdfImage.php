@@ -17,8 +17,6 @@ declare(strict_types=1);
  */
 final class PdfImage
 {
-    private const A4_SHORT = 595.28;
-    private const A4_LONG = 841.89;
     private const MARGIN = 28.35;            // 10 mm
 
     private const MIN_DPI = 150;
@@ -262,8 +260,8 @@ final class PdfImage
         $pixelsHigh = $turned ? $image['width'] : $image['height'];
 
         [$pageWidth, $pageHeight] = $pixelsWide > $pixelsHigh
-            ? [self::A4_LONG, self::A4_SHORT]
-            : [self::A4_SHORT, self::A4_LONG];
+            ? [PdfA4::LONG, PdfA4::SHORT]
+            : [PdfA4::SHORT, PdfA4::LONG];
 
         $dpi = $image['dpi'] !== null && $image['dpi'] >= self::MIN_DPI && $image['dpi'] <= self::MAX_DPI
             ? $image['dpi']
