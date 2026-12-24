@@ -47,7 +47,10 @@ O Tiro a Tiro interpreta o resultado (`includes/leitura_*.php`).
 
 ## Onde está (24/12/2026)
 
-Passo 1: o leitor está no PDF Tools e **ainda não é usado por ninguém**.
+Passo 1 feito: o leitor do PDF Tools está instalado e **ainda não é usado
+por ninguém**. Nos dois, pela porta, cinco arquivos sintéticos (PDF com texto,
+assinado, digitalizado, JPG e PNG) deram a mesma resposta no mesmo tempo. O
+socket isolado só foi conferido em `/saude`, pelo instalador. Falta o passo 2.
 
 | | Leitor do Tiro a Tiro (em uso) | Leitor do PDF Tools |
 |---|---|---|
