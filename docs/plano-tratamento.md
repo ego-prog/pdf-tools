@@ -68,6 +68,7 @@ impressão); **assinado digitalmente não é alterado**. Vale nas entradas que
 guardam arquivo (`pdfParaGuardar`, em `includes/pdf_senha.php`). O que vem do
 cliente ou da extensão só é tratado na confirmação. Na união, o assinado
 trancado vai com a senha, achada na hora entre as prováveis (não é guardada).
-Senha desconhecida: o arquivo fica como chegou.
+Se as senhas prováveis não abrem, a tela do escritório pede a senha; o link
+público do cliente não pede.
 
 Ainda aberto: a senha escrita na margem e o resto deste plano.
