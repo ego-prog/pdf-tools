@@ -43,3 +43,20 @@ Ordem: 1) criar a rota e igualar a conversão de foto; 2) upload na ficha;
   (proposto: guardar).
 - Arquivo do cliente ainda não confirmado continua só no leitor isolado.
   Depois de confirmado, já passa hoje pelo PDF Tools.
+
+## Arquivos com senha (decidido em 24/12/2026, não implementado)
+
+1. O Tiro a Tiro descobre a senha (as combinações de CPF e nascimento de
+   `pdfSenhasProvaveis`, ou digitada quando nenhuma serve) e a **guarda no
+   documento, cifrada** com chave do servidor (o cofre do gov.br não serve: o
+   servidor não abre o que guarda nele).
+2. Ao unir, envia `password[i]` ao PDF Tools, que já desbloqueia antes de
+   juntar. Hoje o Tiro a Tiro envia vazio.
+3. **A senha vai escrita na margem**, junto do link do original assinado, pelo
+   campo `notice[i]`. Só para assinados: os demais são guardados já sem senha.
+
+Falta no PDF Tools: o arquivo único, que não passa pela união, e o
+`/remove-password`, que não aceita texto de margem.
+
+Aceito: quem recebe o PDF consegue abrir o original; a senha costuma ser
+parte do CPF ou a data de nascimento.
