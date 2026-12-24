@@ -34,8 +34,9 @@ assinado), confere se abre e respeita o tamanho máximo.
 Ordem: 1) criar a rota e igualar a conversão de foto; 2) upload na ficha;
 3) confirmação; 4) demais entradas.
 
-**Passo 1 feito (24/12/2026):** rota `POST /prepare` (docs/API.md). O Tiro a
-Tiro ainda não a usa.
+**Passos 1 e 2 feitos (24/12/2026):** rota `POST /prepare` (docs/API.md), usada
+pelo upload na ficha (`includes/arquivo_preparar.php`); falta a confirmação e
+as demais entradas.
 
 ## Antes de implementar
 
