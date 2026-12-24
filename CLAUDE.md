@@ -29,6 +29,9 @@ escrever, procure a função que já faz.
 - HTTP: `PdfApi` (chave e rotas), `PdfController` (a única lista de operações
   e os campos de cada uma), `PdfRequest`, `PdfResponse`, `PdfApplication`
   (workspace).
+- `leitor/leitor.py`: leitor de documentos vindo do Tiro a Tiro, serviço
+  isolado à parte (não passa pelo PHP). Cópia idêntica, ainda sem uso: ver
+  `docs/plano-leitor.md`. Instalação: `sudo sh deploy/leitor/install.sh`.
 - `PdfService`: só a ordem dos passos de cada operação.
 - `PdfOcr`: que página precisa de OCR e como ela é reconhecida (Tesseract e
   poppler). O leitor de documentos do Tiro a Tiro ainda é separado; a

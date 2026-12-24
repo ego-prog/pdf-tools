@@ -1,0 +1,9 @@
+# Porta local do leitor de documentos (escritório e extensão).
+[Unit]
+Description=PDF Tools - leitor de documentos (porta local)
+
+[Socket]
+ListenStream=127.0.0.1:8767
+
+[Install]
+WantedBy=sockets.target

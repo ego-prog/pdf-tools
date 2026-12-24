@@ -612,6 +612,81 @@ try {
     $r = $api('extract-text', ['pdf' => new CURLFile($long)]);
     check('mais de 40 páginas para reconhecer → 422', $r['status'] === 422 && ($r['error']['error'] ?? '') === 'too_many_pages', substr($r['body'], 0, 300));
 
+    echo "Leitor de documentos (leitor/leitor.py)\n";
+    $original = dirname($root) . '/tiroAtiro/deploy/leitor/leitor.py';
+
+    if (is_file($original)) {
+        check('cópia igual à do Tiro a Tiro, enquanto ele for o leitor em uso',
+            hash_file('sha256', $original) === hash_file('sha256', $root . '/leitor/leitor.py'));
+    }
+
+    $readerTmp = $tmp . '/leitor';
+    mkdir($readerTmp, 0700);
+
+    // $socket null = pela porta, com token; senão o socket é entregue como o systemd entrega (fd 3)
+    $startReader = static function (array $env, $socket = null) use ($root, $readerTmp) {
+        $spec = [0 => ['file', '/dev/null', 'r'], 1 => ['file', '/dev/null', 'w'], 2 => ['file', '/dev/null', 'w']];
+
+        if ($socket !== null) {
+            $spec[3] = $socket;
+        }
+
+        return proc_open(['python3', '-I', $root . '/leitor/leitor.py'], $spec, $p, null, $env + ['TMPDIR' => $readerTmp] + getenv());
+    };
+
+    // $body null = GET /saude; senão POST /ler com o conteúdo do arquivo
+    $reader = static function (string $address, ?string $body, string $type = '', ?string $token = 'token-de-teste'): array {
+        $unix = str_starts_with($address, '/');
+        $ch   = curl_init('http://' . ($unix ? 'leitor' : $address) . ($body === null ? '/saude' : '/ler'));
+
+        curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 120, CURLOPT_HTTPHEADER => array_merge(
+            $token === null ? [] : ["X-Token: {$token}"],
+            $body === null ? [] : ["Content-Type: {$type}", 'Expect:']
+        )] + ($unix ? [CURLOPT_UNIX_SOCKET_PATH => $address] : []) + ($body === null ? [] : [CURLOPT_POSTFIELDS => $body]));
+
+        $response = (string) curl_exec($ch);
+
+        return ['status' => (int) curl_getinfo($ch, CURLINFO_HTTP_CODE), 'json' => json_decode($response, true)];
+    };
+
+    $readerPort    = random_int(40001, 50000);
+    $readerAddress = "127.0.0.1:{$readerPort}";
+    $readerServer  = $startReader(['LEITOR_TOKEN' => 'token-de-teste', 'LEITOR_PORTA' => (string) $readerPort]);
+
+    for ($i = 0; $i < 50 && $reader($readerAddress, null)['status'] !== 200; $i++) {
+        usleep(100_000);
+    }
+
+    check('responde em /saude', $reader($readerAddress, null)['json'] === ['ok' => true]);
+    check('sem token na porta → 403', $reader($readerAddress, 'x', 'application/pdf', null)['status'] === 403);
+    check('tipo não aceito → 415', $reader($readerAddress, 'x', 'text/plain')['status'] === 415);
+
+    $r = $reader($readerAddress, file_get_contents($visible), 'application/pdf');
+    check('PDF assinado: texto e assinatura', $r['status'] === 200 && ($r['json']['assinatura']['assinado'] ?? null) === true
+        && str_contains($r['json']['texto'] ?? '', 'ASSINATURA VISIVEL'), json_encode($r));
+
+    $r = $reader($readerAddress, file_get_contents($scan), 'application/pdf');
+    check('PDF digitalizado passa pelo OCR', $recognized($r['json']['ocr'][0]['psm3'] ?? ''), json_encode($r));
+
+    proc_terminate($readerServer);
+    proc_close($readerServer);
+
+    $socketPath = $tmp . '/leitor.sock';
+    $socket     = stream_socket_server('unix://' . $socketPath);
+    $once       = $startReader(['LISTEN_FDS' => '1', 'LEITOR_TOKEN' => ''], $socket);
+    $r          = $reader($socketPath, file_get_contents($photo), 'image/jpeg', null);
+    check('pelo socket, sem token: lê a foto', $recognized($r['json']['ocr'][0]['psm3'] ?? ''), json_encode($r));
+
+    for ($i = 0; $i < 50 && proc_get_status($once)['running']; $i++) {
+        usleep(100_000);
+    }
+
+    check('pelo socket, atende um pedido e sai', !proc_get_status($once)['running']);
+    proc_terminate($once);
+    proc_close($once);
+    fclose($socket);
+    check('o leitor não deixa arquivo temporário', glob($readerTmp . '/*') === []);
+
     check('workspace limpo', glob($work . '/*') === []);
 } finally {
     proc_terminate($server);

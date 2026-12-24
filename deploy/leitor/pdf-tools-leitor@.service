@@ -1,0 +1,54 @@
+# Leitor de documentos do PDF Tools: sem rede, usuário descartável, sem acesso ao sistema, um processo por pedido.
+# Um só serviço para as duas entradas: pdf-tools-leitor@porta (porta local, com token) e
+# pdf-tools-leitor@isolado (socket do que o cliente mandou pelo link). Instalar com deploy/leitor/install.sh.
+[Unit]
+Description=PDF Tools - leitor de documentos (%i)
+Requires=pdf-tools-leitor@%i.socket
+# se ele quebrar ao iniciar, para de tentar em vez de ficar em laço
+StartLimitIntervalSec=60
+StartLimitBurst=60
+
+[Service]
+ExecStart=/usr/bin/python3 -I /usr/local/lib/pdf-tools-leitor/leitor.py
+Environment=OMP_THREAD_LIMIT=2 HOME=/tmp
+RuntimeMaxSec=180
+
+DynamicUser=yes
+# sem rede: só atende pelo socket que o systemd entrega
+PrivateNetwork=yes
+RestrictAddressFamilies=AF_UNIX
+# arquivos: nada do sistema nem dos usuários
+ProtectSystem=strict
+ProtectHome=yes
+InaccessiblePaths=-/var/www -/var/lib -/var/backups -/var/log -/etc/cloudflared -/srv -/mnt -/media
+PrivateTmp=yes
+PrivateDevices=yes
+UMask=0077
+# núcleo e processos
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+ProtectProc=invisible
+ProcSubset=pid
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+RemoveIPC=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged
+SystemCallErrorNumber=EPERM
+# limites contra arquivo feito para travar
+MemoryMax=1G
+MemorySwapMax=0
+CPUQuota=200%
+TasksMax=64
+LimitFSIZE=500M
+LimitCORE=0

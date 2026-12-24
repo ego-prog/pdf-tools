@@ -1,0 +1,12 @@
+# Entrada do leitor isolado (arquivos enviados pelo cliente).
+[Unit]
+Description=PDF Tools - leitor de documentos (socket isolado)
+
+[Socket]
+ListenStream=/run/pdf-tools-leitor.sock
+SocketUser=www-data
+SocketGroup=www-data
+SocketMode=0600
+
+[Install]
+WantedBy=sockets.target

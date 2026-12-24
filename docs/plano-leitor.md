@@ -45,6 +45,21 @@ O Tiro a Tiro interpreta o resultado (`includes/leitura_*.php`).
 6. Só então melhorar: juntar o que se repete com `PdfOcr` e
    `PdfSignatureReader`, com a comparação do passo 2 como prova.
 
+## Onde está (24/12/2026)
+
+Passo 1: o leitor está no PDF Tools e **ainda não é usado por ninguém**.
+
+| | Leitor do Tiro a Tiro (em uso) | Leitor do PDF Tools |
+|---|---|---|
+| Programa | `tiroAtiro/deploy/leitor/leitor.py` | `leitor/leitor.py` (cópia idêntica) |
+| Escritório e extensão | `127.0.0.1:8765` | `127.0.0.1:8767` |
+| Arquivo do cliente | `/run/tiro-leitor-quarentena.sock` | `/run/pdf-tools-leitor.sock` |
+| Instalar | `deploy/leitor/instalar-*.sh` | `sudo sh deploy/leitor/install.sh` |
+
+O token é o mesmo. Enquanto o antigo for o usado, mudanças no leitor são
+feitas lá e copiadas para cá; `php tests/run.php` falha se as cópias
+divergirem.
+
 ## O que "funcionando perfeitamente" quer dizer
 
 Para passar do passo 2 ao 3:
