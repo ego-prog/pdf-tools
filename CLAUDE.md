@@ -73,6 +73,9 @@ Tiro a Tiro na hora.
   dos campos ICP-Brasil do certificado.
 - **Unir sai em A4** por padrão (pedido em 24/12/2026): página maior é
   reduzida; menor não é ampliada. `page_size=original` desliga.
+- **Leitura × interpretação** (24/12/2026): ler o PDF e identificar as
+  palavras é do PDF Tools; interpretar os dados e classificar o documento é
+  do Tiro a Tiro.
 - **Tamanho máximo.** O limite vem em cada requisição (`max_bytes`) e não há
   padrão. Se o resultado passar do limite, ele é compactado de forma
   progressiva a 150, 125, 100, 85 e 72 dpi. 72 dpi é o piso; se mesmo assim

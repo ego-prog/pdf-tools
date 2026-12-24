@@ -29,6 +29,15 @@ O Tiro a Tiro interpreta o resultado (`includes/leitura_*.php`).
 | Ler o arquivo: texto, OCR, tratamento da imagem, recortes, assinatura | PDF Tools |
 | Entender o documento: tipo, campos, conferência, o que gravar | Tiro a Tiro |
 
+Regra confirmada pelo usuário em 24/12/2026: **ler o PDF e identificar as
+palavras é do PDF Tools; interpretar os dados para classificar o documento é
+do Tiro a Tiro.**
+
+O `leitor.py` ainda mistura um pouco as duas: ele reconhece RG, CRAF, CNH e
+CIN para decidir que leitura extra fazer, e guarda onde fica cada campo no
+cartão. No passo 6, esse conhecimento de cada documento (quais recortes, com
+que nome) passa a ser informado pelo Tiro a Tiro, e o PDF Tools só lê.
+
 ## Caminho proposto: mudar de casa sem reescrever
 
 1. **Levar o `leitor.py` como está para o PDF Tools**, com os mesmos
