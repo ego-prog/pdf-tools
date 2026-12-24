@@ -39,7 +39,8 @@ escrever, procure a função que já faz.
   acontece quando estiver funcionando perfeitamente**.
 - `PdfProcess`: qpdf e Ghostscript, inclusive qual senha abre um PDF.
 - Passos: `PdfUpload`, `PdfImage`, `PdfMerge`, `PdfCompress` (níveis e escada
-  até `max_bytes`), `PdfRemovePassword`, `PdfInspector` (`/info`).
+  até `max_bytes`), `PdfRemovePassword`, `PdfInspector` (`/info`), `PdfA4` (folhas do unir).
+- `PdfPages`: objetos e páginas de um PDF, com o tamanho visível.
 - Assinatura: `PdfSignatureNotice` coordena `PdfSignatureReader`,
   `PdfSignatureRemoval`, `PdfSignatureStamp` e `PdfCertificate`.
 - Interface: cada ferramenta é descrita na tabela `TOOLS` de `public/js/app.js`.
@@ -69,6 +70,8 @@ Tiro a Tiro na hora.
 
   A implementação está em `src/PdfSignatureNotice.php`. O CPF e o CNPJ vêm
   dos campos ICP-Brasil do certificado.
+- **Unir sai em A4** por padrão (pedido em 24/12/2026): página maior é
+  reduzida; menor não é ampliada. `page_size=original` desliga.
 - **Tamanho máximo.** O limite vem em cada requisição (`max_bytes`) e não há
   padrão. Se o resultado passar do limite, ele é compactado de forma
   progressiva a 150, 125, 100, 85 e 72 dpi. 72 dpi é o piso; se mesmo assim
