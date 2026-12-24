@@ -50,7 +50,18 @@ O Tiro a Tiro interpreta o resultado (`includes/leitura_*.php`).
 Passo 1 feito: o leitor do PDF Tools está instalado e **ainda não é usado
 por ninguém**. Nos dois, pela porta, cinco arquivos sintéticos (PDF com texto,
 assinado, digitalizado, JPG e PNG) deram a mesma resposta no mesmo tempo. O
-socket isolado só foi conferido em `/saude`, pelo instalador. Falta o passo 2.
+socket isolado só foi conferido em `/saude`, pelo instalador.
+
+Passo 2 feito (24/12/2026): os 826 arquivos do acervo (812 PDF, 14 JPG), pela
+porta, deram **826 respostas idênticas** (todo o JSON, menos o tempo), nenhuma
+recusa só no novo e o mesmo tempo (2719 s no novo, 2730 s no atual). Resposta
+igual significa campos extraídos iguais. O isolamento das duas entradas novas
+é igual ao das atuais (propriedades do systemd) e `/tmp` é em memória. Os
+testes do Tiro a Tiro não chamam o serviço, então não entram na comparação.
+
+Pouco exercitado no acervo: CIN (2 arquivos), CNH da SENATRAN (5), CRAF em
+papel (3); nenhum PNG nem WebP. A leitura pelo socket isolado só dá para
+provar na virada dele (passo 4). Falta o passo 3.
 
 | | Leitor do Tiro a Tiro (em uso) | Leitor do PDF Tools |
 |---|---|---|
