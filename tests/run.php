@@ -243,6 +243,24 @@ try {
     check('página maior é reduzida', abs($word($result, 'Gigante')[0] / $word($big, 'Gigante')[0] - 0.5) < 0.02);
     check('página menor não é ampliada', abs($word($result, 'Miudinha')[0] / $word($small, 'Miudinha')[0] - 1) < 0.02);
     check('link continua no resultado', str_contains((string) shell_exec('qpdf --json ' . escapeshellarg($result)), 'exemplo.invalid'));
+    // O link ocupava 40–300 x 750–780 numa folha de 1190x1684: agora na metade.
+    preg_match('/"\/Rect": \[\s*([\d.]+),\s*([\d.]+),\s*([\d.]+),\s*([\d.]+)/', (string) shell_exec('qpdf --json ' . escapeshellarg($result)), $rect);
+    check('link acompanha a redução', $rect !== [] && abs($rect[1] - 20) < 1 && abs($rect[3] - 150) < 1 && abs($rect[2] - 375) < 1, json_encode($rect));
+
+    // Leitores que fazem OCR na hora só olham as imagens desenhadas direto na página.
+    $picture = $data . '/foto-grande.pdf';
+    file_put_contents($picture, post($port, ['image[0]' => new CURLFile($fixtures->image('foto-a4', 'jpg', 1200, 1600))], '/api/v1/image-to-pdf', 'chave-de-teste')['body']);
+    $poster  = $data . '/poster.pdf';
+    exec('gs -q -dSAFER -dBATCH -dNOPAUSE -sDEVICE=pdfwrite -g14170x20000 -r720 -dPDFFitPage -sOutputFile=' . escapeshellarg($poster) . ' ' . escapeshellarg($picture));
+    $r       = merge($port, [$poster, $plain]);
+    $result  = saveResult($data, $r);
+    $listed  = json_decode((string) shell_exec('qpdf --json --json-key=pages ' . escapeshellarg($result)), true);
+    check('foto reduzida continua imagem da própria página', $sizes($result)[0] === '595x842' && count($listed['pages'][0]['images'] ?? []) === 1, implode(' ', $sizes($result)));
+
+    $tiled  = $fixtures->pdf('fundo-repetido', [['size' => [1190, 1684], 'pattern' => true]]);
+    $result = saveResult($data, merge($port, [$tiled, $plain]));
+    // (125, 125) é vermelho no original; reduzido à metade, continua vermelho em (62,5; 62,5).
+    check('fundo repetido acompanha a redução', colorAt($result, 62.5 / 595, 1 - 62.5 / 842) === 'r' && colorAt($result, 87.5 / 595, 1 - 87.5 / 842) === 'w');
 
     $r = post($port, ['pdf[0]' => new CURLFile($big), 'pdf[1]' => new CURLFile($small), 'page_size' => 'original'], '/api/v1/merge', 'chave-de-teste');
     check('page_size=original mantém os tamanhos', $sizes(saveResult($data, $r)) === ['1190x1684', '420x800'], $r['status'] . ' ' . substr($r['body'], 0, 200));

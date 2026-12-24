@@ -58,7 +58,9 @@ não pelo nome nem pelo MIME.
 
 **Páginas em A4.** Por padrão, todas as páginas do resultado são folhas A4, em
 pé ou deitadas conforme cada uma. Página maior é reduzida para caber; menor
-fica no tamanho original, centralizada. O conteúdo não é redesenhado (texto e
+fica no tamanho original, centralizada. Texto e imagens continuam direto na
+página, então leitores que reconhecem o texto de imagens (como o Chrome)
+seguem funcionando. O conteúdo não é redesenhado (texto e
 resolução são preservados). Num PDF assinado, a faixa do aviso é desenhada já
 na proporção da redução, para continuar legível. Com `page_size=original`,
 cada página mantém o seu tamanho.

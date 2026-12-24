@@ -330,21 +330,7 @@ final class PdfSignatureStamp
             return;
         }
 
-        $contents = $objects->resolve($pageDict->{'/Contents'} ?? null);
-        $original = $pageDict->{'/Contents'} ?? null;
-
-        // /Contents: stream único, array de streams ou referência a array.
-        $streams = match (true) {
-            is_array($contents)              => $contents,
-            PdfObjects::isRef($original)     => [$original],
-            default                          => [],
-        };
-
-        $pageDict->{'/Contents'} = [
-            $objects->addStream("q\n"),
-            ...$streams,
-            $objects->addStream("Q\n" . $operators),
-        ];
+        $objects->wrapContent($pageDict, "q\n", "Q\n" . $operators);
 
         // Recursos: cópia própria da página, sem mexer em dicionários
         // compartilhados com outras páginas.

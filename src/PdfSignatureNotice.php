@@ -47,11 +47,9 @@ final class PdfSignatureNotice
      */
     public function apply(string $inputFile, string $outputFile, string $password = '', string $text = '', bool $forA4 = false): int
     {
-        $workDirectory = dirname($outputFile);
         $text          = self::callerText($text);
 
         $jsonFile   = $outputFile . '.json';
-        $updateFile = $outputFile . '.update.json';
 
         try {
             [$objects, $pages, $widgets, $signatures] = (new PdfSignatureReader($this->process))->read($inputFile, $jsonFile, $password);
@@ -63,21 +61,9 @@ final class PdfSignatureNotice
             (new PdfSignatureRemoval())->remove($objects, $pages, $widgets);
             (new PdfSignatureStamp())->draw($objects, $pages, $widgets, $signatures, $text, $forA4);
 
-            file_put_contents($updateFile, $objects->updateJson());
-
-            $this->process->runQpdf(
-                [
-                    ...PdfProcess::inputArguments($inputFile, $password),
-                    '--decrypt',
-                    '--update-from-json=' . $updateFile,
-                    $outputFile,
-                ],
-                $workDirectory,
-                allowWarnings: true
-            );
+            PdfPages::write($this->process, $objects, $inputFile, $outputFile, $password);
         } finally {
             @unlink($jsonFile);
-            @unlink($updateFile);
         }
 
         PdfFile::assertCreated($outputFile, 'A cópia com o aviso de assinatura não foi criada.');

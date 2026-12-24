@@ -81,12 +81,24 @@ final class Fixtures
                 $annots[] = $add('<< /Type /Annot /Subtype /Link /Rect [40 750 300 780] /A << /S /URI /URI (https://exemplo.invalid/) >> >>') . ' 0 R';
             }
 
+            $patternEntry = '';
+
+            if ($page['pattern'] ?? false) {
+                // Fundo repetido: quadrado vermelho de 50 pt a cada 100 pt, num retângulo de 100 a 300.
+                $cell      = "1 0 0 rg 0 0 50 50 re f";
+                $patternId = $add('<< /Type /Pattern /PatternType 1 /PaintType 1 /TilingType 1 /BBox [0 0 100 100] /XStep 100 /YStep 100 /Resources << >> /Length '
+                    . strlen($cell) . " >>\nstream\n{$cell}\nendstream");
+                $extra     = "1 g 100 100 200 200 re f /Pattern cs /P0 scn 100 100 200 200 re f";
+                $contentId = $add('<< /Length ' . strlen($extra) . " >>\nstream\n{$extra}\nendstream");
+                $patternEntry = " /Pattern << /P0 {$patternId} 0 R >>";
+            }
+
             $size = implode(' ', $page['size'] ?? [595, 842]);
             $rotate = isset($page['rotate']) ? ' /Rotate ' . $page['rotate'] : '';
             $annotsEntry = $annots === [] ? '' : ' /Annots [' . implode(' ', $annots) . ']';
 
             $objects[$pageId - 1] = "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {$size}]{$rotate}"
-                . " /Contents {$contentId} 0 R /Resources << /Font << /F1 3 0 R >> >>{$annotsEntry} >>";
+                . " /Contents {$contentId} 0 R /Resources << /Font << /F1 3 0 R >>{$patternEntry} >>{$annotsEntry} >>";
             $kids[] = "{$pageId} 0 R";
         }
 

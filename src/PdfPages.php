@@ -29,6 +29,24 @@ final class PdfPages
         return [$objects, self::pages($objects)];
     }
 
+    /** Grava a cópia do PDF com os objetos alterados; sai sem criptografia. */
+    public static function write(PdfProcess $process, PdfObjects $objects, string $inputFile, string $outputFile, string $password = ''): void
+    {
+        $updateFile = $outputFile . '.update.json';
+
+        try {
+            file_put_contents($updateFile, $objects->updateJson());
+
+            $process->runQpdf(
+                [...PdfProcess::inputArguments($inputFile, $password), '--decrypt', '--update-from-json=' . $updateFile, $outputFile],
+                dirname($outputFile),
+                allowWarnings: true
+            );
+        } finally {
+            @unlink($updateFile);
+        }
+    }
+
     /** [x0, y0, x1, y1] com os cantos em ordem; null se não for um retângulo. */
     public static function box(mixed $value): ?array
     {

@@ -20,6 +20,9 @@ final class PdfObjects
     /** @var array<string, true> */
     private array $changed = [];
 
+    /** @var array<string, true> streams com o dicionário alterado */
+    private array $changedStreams = [];
+
     /** @var array<string, string> novos streams: referência => dados */
     private array $newStreams = [];
 
@@ -152,6 +155,29 @@ final class PdfObjects
         return $copy instanceof stdClass ? $copy : new stdClass();
     }
 
+    /** Troca o dicionário de um stream; os dados continuam os mesmos. */
+    public function setStreamDictionary(string $ref, stdClass $dictionary): void
+    {
+        $this->objects[$ref]->stream->dict = $dictionary;
+        $this->changedStreams[$ref]        = true;
+    }
+
+    /** Põe um trecho antes e outro depois do conteúdo da página, sem reescrevê-lo. */
+    public function wrapContent(stdClass $pageDict, string $before, string $after): void
+    {
+        $original = $pageDict->{'/Contents'} ?? null;
+        $contents = $this->resolve($original);
+
+        // /Contents: stream único, array de streams ou referência a array.
+        $streams = match (true) {
+            is_array($contents)     => $contents,
+            self::isRef($original)  => [$original],
+            default                 => [],
+        };
+
+        $pageDict->{'/Contents'} = [$this->addStream($before), ...$streams, $this->addStream($after)];
+    }
+
     /** JSON para qpdf --update-from-json com apenas os objetos alterados. */
     public function updateJson(): string
     {
@@ -159,6 +185,11 @@ final class PdfObjects
 
         foreach (array_keys($this->changed) as $ref) {
             $objects['obj:' . $ref] = ['value' => $this->objects[$ref]->value];
+        }
+
+        // Sem "data", o qpdf mantém o conteúdo do stream.
+        foreach (array_keys($this->changedStreams) as $ref) {
+            $objects['obj:' . $ref] = ['stream' => ['dict' => $this->objects[$ref]->stream->dict]];
         }
 
         foreach ($this->newStreams as $ref => $data) {
