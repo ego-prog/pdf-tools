@@ -35,7 +35,7 @@ Ordem: 1) criar a rota e igualar a conversão de foto; 2) upload na ficha;
 3) confirmação; 4) demais entradas.
 
 **Passos 1 e 2 feitos (24/12/2026):** rota `POST /prepare` (docs/API.md), usada
-pelo upload na ficha (`includes/arquivo_preparar.php`); falta a confirmação e
+pelo upload na ficha e pela confirmação (`includes/arquivo_preparar.php`); faltam
 as demais entradas.
 
 ## Antes de implementar
