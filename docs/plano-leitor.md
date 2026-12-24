@@ -61,7 +61,13 @@ testes do Tiro a Tiro não chamam o serviço, então não entram na comparação
 
 Pouco exercitado no acervo: CIN (2 arquivos), CNH da SENATRAN (5), CRAF em
 papel (3); nenhum PNG nem WebP. A leitura pelo socket isolado só dá para
-provar na virada dele (passo 4). Falta o passo 3.
+provar na virada dele (passo 4).
+
+Passo 3 feito (24/12/2026): o **escritório e a extensão usam o leitor do PDF
+Tools** (`LEITOR_URL=http://127.0.0.1:8767` no `.env` do Tiro a Tiro). Para
+voltar, é só repor a porta 8765; o antigo continua instalado. Três arquivos
+sintéticos foram lidos pelo código do Tiro a Tiro. O cliente continua no
+leitor antigo. A contagem das duas semanas sem voltar começa aqui.
 
 | | Leitor do Tiro a Tiro (em uso) | Leitor do PDF Tools |
 |---|---|---|
@@ -70,9 +76,10 @@ provar na virada dele (passo 4). Falta o passo 3.
 | Arquivo do cliente | `/run/tiro-leitor-quarentena.sock` | `/run/pdf-tools-leitor.sock` |
 | Instalar | `deploy/leitor/instalar-*.sh` | `sudo sh deploy/leitor/install.sh` |
 
-O token é o mesmo. Enquanto o antigo for o usado, mudanças no leitor são
-feitas lá e copiadas para cá; `php tests/run.php` falha se as cópias
-divergirem.
+O token é o mesmo. Enquanto o cliente for lido pelo antigo, mudanças no
+leitor são feitas lá, copiadas para cá (`php tests/run.php` falha se as cópias
+divergirem) e **instaladas nos dois**: sem `sudo sh deploy/leitor/install.sh`
+aqui, o escritório não recebe a mudança.
 
 ## O que "funcionando perfeitamente" quer dizer
 
