@@ -121,6 +121,26 @@ ordem enviada.
 
 O cabeçalho `X-Pdf-Compression-Dpi` funciona como no `/merge`.
 
+### `POST /prepare`
+
+Trata um arquivo recebido, antes de guardar.
+
+| Campo | Tipo | |
+|---|---|---|
+| `file` | arquivo | PDF, JPG ou PNG |
+| `password[]` | texto | opcional; senhas a tentar (até 20) |
+| `max_bytes` | texto | opcional; igual ao do `/merge` |
+
+A resposta é sempre um PDF:
+
+- **PDF assinado digitalmente:** volta byte a byte como foi enviado, mesmo com
+  senha. Acima de `max_bytes`: `422 size_limit_exceeded`.
+- **PDF com senha** (de abertura ou de impressão): sai sem ela. Se nenhuma das
+  enviadas abrir: `422 password_required`.
+- **PDF comum:** conferido se abre e devolvido sem alteração.
+- **Foto:** como no `/image-to-pdf`, mas a maior que 2480 px no lado maior é
+  reduzida (JPEG 85), para o arquivo não passar do limite dos portais.
+
 ### `POST /compress`
 
 | Campo | Tipo | |

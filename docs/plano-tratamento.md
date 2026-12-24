@@ -34,6 +34,9 @@ assinado), confere se abre e respeita o tamanho máximo.
 Ordem: 1) criar a rota e igualar a conversão de foto; 2) upload na ficha;
 3) confirmação; 4) demais entradas.
 
+**Passo 1 feito (24/12/2026):** rota `POST /prepare` (docs/API.md). O Tiro a
+Tiro ainda não a usa.
+
 ## Antes de implementar
 
 - O Tiro a Tiro reduz a foto a 2480 px; o `/image-to-pdf` a mantém inteira.

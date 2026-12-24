@@ -27,6 +27,15 @@ declare(strict_types=1);
  */
 final class PdfSignatureNotice
 {
+    /**
+     * O PDF tem assinatura digital? Teste pelo /ByteRange, que fica legível
+     * mesmo criptografado: serve a quem só precisa saber se pode reescrever.
+     */
+    public static function isSigned(string $file): bool
+    {
+        return str_contains((string) file_get_contents($file), '/ByteRange');
+    }
+
     public function __construct(
         private readonly PdfProcess $process
     ) {}

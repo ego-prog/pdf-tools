@@ -11,6 +11,8 @@ declare(strict_types=1);
  *   stream do PDF (FlateDecode com preditor PNG). PNG com transparência
  *   ou entrelaçado é antes regravado pelo GD sobre fundo branco.
  *
+ * Com $maxSide, a imagem maior que isso é reduzida (e regravada em JPEG).
+ *
  * A página é A4, em pé ou deitada conforme a imagem. A imagem fica
  * centralizada, no tamanho natural (resolução do arquivo, mínimo
  * 150 dpi) e reduzida, se preciso, para caber dentro das margens.
@@ -27,7 +29,7 @@ final class PdfImage
     private const MAX_DECODED_PIXELS = 40_000_000;
     private const MAX_PIXELS = 200_000_000;
 
-    public static function convert(string $imageFile, string $outputFile): void
+    public static function convert(string $imageFile, string $outputFile, ?int $maxSide = null): void
     {
         $info = @getimagesize($imageFile);
 
@@ -45,7 +47,53 @@ final class PdfImage
             default        => throw new PdfToolException('invalid_image', 'Somente imagens JPG ou PNG são aceitas.', 422),
         };
 
+        if ($maxSide !== null) {
+            $image = self::shrink($imageFile, $image, $maxSide);
+        }
+
         self::write($outputFile, $image);
+    }
+
+    /**
+     * Reduz a imagem ao lado máximo, em JPEG sobre fundo branco; a orientação
+     * continua a do original. CMYK e imagem grande demais para decodificar
+     * ficam como estão.
+     */
+    private static function shrink(string $file, array $image, int $maxSide): array
+    {
+        $ratio = $maxSide / max($image['width'], $image['height']);
+
+        if (
+            $ratio >= 1
+            || $image['width'] * $image['height'] > self::MAX_DECODED_PIXELS
+            || str_contains($image['dict'], '/DeviceCMYK')
+        ) {
+            return $image;
+        }
+
+        $source = @imagecreatefromstring((string) file_get_contents($file));
+
+        if ($source === false) {
+            throw new PdfToolException('invalid_image', 'Não foi possível ler a imagem.', 422);
+        }
+
+        $width  = max(1, (int) round($image['width'] * $ratio));
+        $height = max(1, (int) round($image['height'] * $ratio));
+        $canvas = imagecreatetruecolor($width, $height);
+        imagefill($canvas, 0, 0, imagecolorallocate($canvas, 255, 255, 255));
+        imagecopyresampled($canvas, $source, 0, 0, 0, 0, $width, $height, $image['width'], $image['height']);
+        unset($source);
+
+        ob_start();
+        imagejpeg($canvas, null, 85);
+
+        return [
+            'dict'   => '/ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode',
+            'data'   => (string) ob_get_clean(),
+            'width'  => $width,
+            'height' => $height,
+            'dpi'    => $image['dpi'] === null ? null : $image['dpi'] * $ratio,
+        ] + $image;
     }
 
     /* ------------------------------------------------------------

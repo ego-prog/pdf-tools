@@ -8,7 +8,9 @@ autenticada por chave (`/api/v1/*`). As operações são:
 - remover senha;
 - girar páginas;
 - PDF pesquisável e extrair texto (OCR);
-- informações.
+- informações;
+- preparar arquivo recebido (`/prepare`: foto vira PDF, PDF sai sem senha,
+  assinado não é alterado; foto acima de 2480 px é reduzida só aqui).
 
 O principal cliente da API é o sistema Tiro a Tiro (`/var/www/projetos/tiroAtiro`).
 

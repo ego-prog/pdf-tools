@@ -15,6 +15,9 @@ declare(strict_types=1);
  */
 final class PdfService
 {
+    /** A4 a 300 dpi: foto maior é reduzida no preparar. */
+    private const PHOTO_MAX_SIDE = 2480;
+
     public function __construct(
         private readonly PdfProcess $process,
         private readonly PdfUpload $upload,
@@ -69,6 +72,52 @@ final class PdfService
         }
 
         return $this->assemble($workspace, $files, [], $maxBytes, ['jpeg', 'png']);
+    }
+
+    /**
+     * Trata um arquivo recebido, para ser guardado: a imagem vira PDF (foto
+     * grande é reduzida), o PDF sai sem senha, tentando as de $passwords, e
+     * é conferido se abre. PDF assinado não é alterado em nada.
+     *
+     * @param list<string> $passwords
+     */
+    public function prepare(
+        string $workspace,
+        array $file,
+        array $passwords = [],
+        ?int $maxBytes = null
+    ): PdfResult {
+        $startedAt = microtime(true);
+        $inputFile = $this->upload->save($file, $workspace, 'entrada', ['pdf', 'jpeg', 'png']);
+        $signed    = false;
+
+        if (!str_ends_with($inputFile, '.pdf')) {
+            $outputFile = $this->fromImage($workspace, $inputFile, 0, self::PHOTO_MAX_SIDE);
+        } elseif (PdfSignatureNotice::isSigned($inputFile)) {
+            $outputFile = $inputFile;
+            $signed     = true;
+        } elseif ($this->translating([$inputFile], fn () => $this->process->isEncrypted($inputFile))) {
+            $outputFile = $this->unlock($workspace, $inputFile, $passwords);
+        } else {
+            $this->translating([$inputFile], fn () => $this->process->pageCount($inputFile, $workspace));
+            $outputFile = $inputFile;
+        }
+
+        $dpi = null;
+
+        if ($maxBytes !== null) {
+            if ($signed && PdfFile::size($outputFile) > $maxBytes) {
+                throw new PdfToolException(
+                    'size_limit_exceeded',
+                    'O PDF assinado passa do limite e não pode ser compactado sem invalidar a assinatura.',
+                    422
+                );
+            }
+
+            [$outputFile, $dpi] = (new PdfCompress($this->process))->fitWithin($outputFile, $maxBytes, $startedAt);
+        }
+
+        return new PdfResult($outputFile, [], $dpi);
     }
 
     /**
@@ -396,12 +445,36 @@ final class PdfService
         return $inputFile;
     }
 
+    /**
+     * Cópia sem criptografia, tentando cada senha quando o PDF exige uma.
+     *
+     * @param list<string> $passwords
+     */
+    private function unlock(string $workspace, string $inputFile, array $passwords): string
+    {
+        $candidates = $this->process->passwordRequired($inputFile)
+            ? array_filter($passwords, static fn (string $password) => $password !== '')
+            : [''];
+
+        foreach ($candidates as $password) {
+            try {
+                return $this->decrypt($workspace, $inputFile, $password);
+            } catch (PdfToolException $exception) {
+                if ($exception->errorCode !== 'invalid_password') {
+                    throw $exception;
+                }
+            }
+        }
+
+        throw new PasswordRequiredException([0]);
+    }
+
     /** Troca a imagem salva por um PDF de uma página. */
-    private function fromImage(string $workspace, string $imageFile, int $index): string
+    private function fromImage(string $workspace, string $imageFile, int $index, ?int $maxSide = null): string
     {
         $pdfFile = $workspace . '/imagem-' . $index . '.pdf';
 
-        PdfImage::convert($imageFile, $pdfFile);
+        PdfImage::convert($imageFile, $pdfFile, $maxSide);
         @unlink($imageFile);
 
         return $pdfFile;

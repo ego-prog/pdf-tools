@@ -72,6 +72,12 @@ final class PdfController
                 PdfRequest::uploads('image'),
                 PdfRequest::maxBytes('max_bytes')
             ),
+            'prepare' => static fn (PdfService $service, string $workspace) => $service->prepare(
+                $workspace,
+                PdfRequest::singleUpload('file'),
+                PdfRequest::strings('password', 20),
+                PdfRequest::maxBytes('max_bytes')
+            ),
             'compress' => static fn (PdfService $service, string $workspace) => $service->compress(
                 $workspace,
                 PdfRequest::singleUpload('pdf'),

@@ -7,6 +7,7 @@ declare(strict_types=1);
  *
  * POST /api/v1/merge
  * POST /api/v1/image-to-pdf
+ * POST /api/v1/prepare
  * POST /api/v1/compress
  * POST /api/v1/remove-password
  * POST /api/v1/rotate

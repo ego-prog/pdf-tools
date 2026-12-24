@@ -77,6 +77,25 @@ final class PdfRequest
     }
 
     /**
+     * Campo que pode vir sozinho ou em lista (ex.: senhas a tentar).
+     *
+     * @return list<string>
+     */
+    public static function strings(string $key, int $limit): array
+    {
+        $values = array_values((array) ($_POST[$key] ?? []));
+
+        if (count($values) > $limit || $values !== array_filter($values, 'is_string')) {
+            throw new PdfToolException(
+                'invalid_request',
+                "O campo \"{$key}\" deve ter até {$limit} textos."
+            );
+        }
+
+        return $values;
+    }
+
+    /**
      * Campo em lista que acompanha os arquivos (ex.: password[] de pdf[]).
      *
      * @return array<int, string> posição do arquivo => valor; um índice

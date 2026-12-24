@@ -467,6 +467,36 @@ try {
     $r = post($port, ['operation' => 'remove_password', 'password' => 'abc', 'pdf' => new CURLFile($plainEncrypted, 'application/pdf')]);
     check('remover senha sem assinatura → nenhum assinado', $r['status'] === 200 && ($r['headers']['x-pdf-signed-documents'] ?? null) === '', $r['status'] . ' ' . $r['body']);
 
+    echo "Preparar arquivo recebido\n";
+    $prepare = static function (string $file, array $passwords = [], ?string $maxBytes = null) use ($port): array {
+        $fields = ['file' => new CURLFile($file)];
+        foreach ($passwords as $i => $password) {
+            $fields["password[{$i}]"] = $password;
+        }
+        if ($maxBytes !== null) {
+            $fields['max_bytes'] = $maxBytes;
+        }
+
+        return post($port, $fields, '/api/v1/prepare', 'chave-de-teste');
+    };
+    $r = $prepare($plain);
+    check('PDF comum volta igual', $r['status'] === 200 && $r['body'] === file_get_contents($plain), $r['status'] . ' ' . substr($r['body'], 0, 200));
+    $r = $prepare($plainEncrypted, ['errada', 'abc']);
+    $file = saveResult($data, $r);
+    check('sai sem senha, achada entre as tentadas', $r['status'] === 200 && !str_contains((string) file_get_contents($file), '/Encrypt') && pdfInfo($file)['pages'] === 1, $r['status'] . ' ' . substr($r['body'], 0, 200));
+    $r = $prepare($plainEncrypted, ['errada']);
+    check('nenhuma senha abre → password_required', $r['status'] === 422 && str_contains($r['body'], 'password_required'), $r['body']);
+    $r = $prepare($encrypted, ['abc']);
+    check('assinado com senha volta sem alteração', $r['status'] === 200 && $r['body'] === file_get_contents($encrypted));
+    $r = $prepare($encrypted, [], '10');
+    check('assinado acima do limite não é compactado', $r['status'] === 422 && str_contains($r['body'], 'size_limit_exceeded'), $r['body']);
+    $large = $fixtures->image('foto-grande', 'jpg', 3000, 4000);
+    $r = $prepare($large);
+    $file = saveResult($data, $r);
+    check('foto grande vira PDF A4, reduzida a 2480 px', $r['status'] === 200 && preg_match('/\s1860\s+2480\s/', (string) shell_exec('pdfimages -list ' . escapeshellarg($file))) === 1 && round(pdfInfo($file)['width']) === 595.0, $r['status'] . ' ' . shell_exec('pdfimages -list ' . escapeshellarg($file)));
+    $r = $prepare($fixtures->image('foto-pequena', 'png', 600, 800));
+    check('foto pequena não é alterada', $r['status'] === 200 && preg_match('/\s600\s+800\s/', (string) shell_exec('pdfimages -list ' . escapeshellarg(saveResult($data, $r)))) === 1);
+
     echo "Girar páginas\n";
     $rotations = static function (string $file, string $password = ''): string {
         $out = (string) shell_exec('pdfinfo -f 1 -l 99 ' . ($password === '' ? '' : '-upw ' . escapeshellarg($password) . ' ') . escapeshellarg($file) . ' 2>/dev/null');
