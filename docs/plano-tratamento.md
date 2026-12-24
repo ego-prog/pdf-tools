@@ -60,3 +60,14 @@ Falta no PDF Tools: o arquivo único, que não passa pela união, e o
 
 Aceito: quem recebe o PDF consegue abrir o original; a senha costuma ser
 parte do CPF ou a data de nascimento.
+
+## Feito em 24/12/2026 (Tiro a Tiro)
+
+Regra do usuário: arquivo recebido é guardado **sem senha** (de abertura ou de
+impressão); **assinado digitalmente não é alterado**. Vale nas entradas que
+guardam arquivo (`pdfParaGuardar`, em `includes/pdf_senha.php`). O que vem do
+cliente ou da extensão só é tratado na confirmação. Na união, o assinado
+trancado vai com a senha, achada na hora entre as prováveis (não é guardada).
+Senha desconhecida: o arquivo fica como chegou.
+
+Ainda aberto: a senha escrita na margem e o resto deste plano.
