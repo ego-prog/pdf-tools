@@ -4,9 +4,9 @@
 [Unit]
 Description=PDF Tools - leitor de documentos (%i)
 Requires=pdf-tools-leitor@%i.socket
-# se ele quebrar ao iniciar, para de tentar em vez de ficar em laço
-StartLimitIntervalSec=60
-StartLimitBurst=60
+# cada pedido é um processo novo: limitar as partidas por minuto derrubava o leitor no uso em sequência.
+# Laço por quebra ao iniciar continua barrado pelo TriggerLimit do próprio socket.
+StartLimitIntervalSec=0
 
 [Service]
 ExecStart=/usr/bin/python3 -I /usr/local/lib/pdf-tools-leitor/leitor.py
