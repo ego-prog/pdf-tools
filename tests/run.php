@@ -701,6 +701,12 @@ try {
     $r = $api('extract-text', ['pdf' => new CURLFile($long)]);
     check('mais de 40 páginas para reconhecer → 422', $r['status'] === 422 && ($r['error']['error'] ?? '') === 'too_many_pages', substr($r['body'], 0, 300));
 
+    $r = $api('extract-text', ['pdf' => new CURLFile($mixed), 'ocr' => '0']);
+    check('ocr=0 devolve só o texto do PDF', $r['status'] === 200 && ($r['error']['ocr_pages'] ?? null) === [] && ($r['error']['pages'] ?? null) === 2
+        && $recognized($r['error']['text'][0]) && ($r['error']['text'][1] ?? null) === '', substr($r['body'], 0, 300));
+    $r = $api('extract-text', ['pdf' => new CURLFile($page), 'ocr' => '0', 'layout' => '0']);
+    check('layout=0 na ordem de leitura', $r['status'] === 200 && ($r['error']['pages'] ?? null) === 1 && trim($r['error']['text'][0]) !== '', substr($r['body'], 0, 300));
+
     echo "Leitor de documentos (leitor/leitor.py)\n";
     $original = dirname($root) . '/tiroAtiro/deploy/leitor/leitor.py';
 

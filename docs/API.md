@@ -215,7 +215,12 @@ selecionar e copiar.
 ### `POST /extract-text`
 
 Texto de cada página, sem gerar arquivo. Recebe `pdf` e `password`, como no
-`/ocr`.
+`/ocr`, e dois campos opcionais:
+
+| Campo | Padrão | Com `0` |
+|---|---|---|
+| `ocr` | reconhece as páginas digitalizadas | devolve só o texto que o PDF já traz (rápido e sem limite de páginas) |
+| `layout` | mantém a posição na página (colunas lado a lado) | devolve na ordem de leitura |
 
 ```json
 {"pages": 2, "ocr_pages": [2], "text": ["texto da página 1", "texto da página 2"]}

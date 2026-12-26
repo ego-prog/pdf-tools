@@ -33,9 +33,15 @@ final class PdfOcr
      * @return array{pages: int, ocr_pages: list<int>, text: list<string>}
      *         ocr_pages numera a partir de 1
      */
-    public function extract(string $file, string $workspace, float $startedAt): array
+    public function extract(string $file, string $workspace, float $startedAt, bool $ocr = true, bool $layout = true): array
     {
-        [$text, $sizes, $toRead] = $this->examine($file);
+        if (!$ocr) {
+            $text = array_map(self::clean(...), array_slice($this->embedded($file, $layout), 0, -1));
+
+            return ['pages' => count($text), 'ocr_pages' => [], 'text' => $text];
+        }
+
+        [$text, $sizes, $toRead] = $this->examine($file, $layout);
 
         foreach ($toRead as $page) {
             $base = $this->recognize($file, $workspace, $page, $sizes[$page], ['txt'], $startedAt);
@@ -88,7 +94,7 @@ final class PdfOcr
      *         texto próprio e maior lado (pontos) por página, e as páginas
      *         que precisam de OCR
      */
-    private function examine(string $file): array
+    private function examine(string $file, bool $layout = true): array
     {
         preg_match_all(
             '/^Page\s+(\d+) size:\s+([\d.]+) x ([\d.]+)/m',
@@ -101,7 +107,7 @@ final class PdfOcr
             throw new RuntimeException('O pdfinfo não informou as páginas do PDF.');
         }
 
-        $plain = explode("\f", $this->process->run([$this->pdftotext, '-q', '-layout', '-enc', 'UTF-8', $file, '-']));
+        $plain = $this->embedded($file, $layout);
         $covered = $this->imageAreas($file);
 
         $text = $sizes = $toRead = [];
@@ -129,6 +135,19 @@ final class PdfOcr
         }
 
         return [$text, $sizes, $toRead];
+    }
+
+    /**
+     * O texto que o PDF já traz. $layout mantém a posição na página (colunas
+     * lado a lado); sem ele, sai na ordem de leitura.
+     *
+     * @return list<string> uma entrada por página e uma vazia no fim
+     */
+    private function embedded(string $file, bool $layout): array
+    {
+        return explode("\f", $this->process->run(
+            [$this->pdftotext, '-q', ...($layout ? ['-layout'] : []), '-enc', 'UTF-8', $file, '-']
+        ));
     }
 
     /** @return array<int, float> página => área ocupada por imagens, em pontos² */

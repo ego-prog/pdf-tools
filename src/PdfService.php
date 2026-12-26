@@ -282,14 +282,14 @@ final class PdfService
      *
      * @return array{pages: int, ocr_pages: list<int>, text: list<string>}
      */
-    public function extractText(string $workspace, array $file, string $password): array
+    public function extractText(string $workspace, array $file, string $password, bool $ocr = true, bool $layout = true): array
     {
         $startedAt = microtime(true);
         $inputFile = $this->readable($workspace, $file, $password);
 
         return $this->translating(
             [$inputFile],
-            fn () => $this->reader->extract($inputFile, $workspace, $startedAt)
+            fn () => $this->reader->extract($inputFile, $workspace, $startedAt, $ocr, $layout)
         );
     }
 

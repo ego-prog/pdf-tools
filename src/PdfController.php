@@ -106,7 +106,9 @@ final class PdfController
             'extract_text' => static fn (PdfService $service, string $workspace) => $service->extractText(
                 $workspace,
                 PdfRequest::singleUpload('pdf'),
-                PdfRequest::string('password')
+                PdfRequest::string('password'),
+                PdfRequest::string('ocr', '1') !== '0',
+                PdfRequest::string('layout', '1') !== '0'
             ),
             'info' => static fn (PdfService $service, string $workspace) => $service->info(
                 $workspace,
