@@ -36,11 +36,56 @@ do Tiro a Tiro.**
 O `leitor.py` ainda mistura um pouco as duas: ele reconhece RG, CRAF, CNH e
 CIN para decidir que leitura extra fazer, e guarda onde fica cada campo no
 cartão. No passo 6, esse conhecimento de cada documento (quais recortes, com
-que nome) passa a ser informado pelo Tiro a Tiro, e o PDF Tools só lê.
+que nome) passa a ser informado pelo Tiro a Tiro, e o PDF Tools só lê. A forma está em
+"A receita genérica", abaixo.
 
 Reafirmada em 26/12/2026: o PDF Tools trata o arquivo recebido como **dado
 puro**, sem saber que documento é. Isso vale também para a decisão de quando
 fazer OCR, que no `leitor.py` usa regras de RG e CRAF.
+
+## A receita genérica (anotada em 26/12/2026, ainda não implementada)
+
+O PDF Tools não precisa saber que documento é: precisa saber **onde olhar e
+como tratar a imagem**. O Tiro a Tiro manda isso junto com o arquivo, no
+mesmo pedido, como uma lista de receitas. O PDF Tools aplica as que casarem e
+devolve o texto de cada região pelo nome recebido, sem entender o nome.
+
+Cada receita diz:
+
+| Parte | O que informa | De onde sai hoje |
+|---|---|---|
+| Condição | padrões que o texto da página tem de ter e não pode ter (embutido ou OCR) | `SENATRAN`, `REGISTRO GERAL - CPF`, CRAF sem `SISGCORP` |
+| Divisão | a página inteira, ou metades quando é larga (duas faces lado a lado) | CRAF |
+| Posição fixa | caixas numa largura de referência, proporcionais a qualquer resolução | `CNH_CAIXAS`, `CIN_CAIXAS` |
+| Posição por palavra | palavra impressa a achar e a caixa relativa a ela, em alturas da palavra | `CRAF_ROTULOS` |
+| Posição entre palavras | caixa a meio caminho de duas outras, quando a palavra não é lida | calibre do CRAF |
+| Tratamento | resolução, canal de cor, níveis (em variantes), ampliação, idioma, modo e caracteres permitidos | `_recorte_ler`, `craf_papel_campos` |
+| Escolha | formato esperado (expressão regular), para ficar com a melhor variante | `_cin_nota` |
+
+Exemplo da forma (o formato definitivo se decide ao implementar):
+
+```json
+{"receitas": [{
+  "nome": "r1",
+  "se": {"tem": ["SENATRAN"]},
+  "largura_base": 909,
+  "regioes": {"a": {"caixa": [233, 219, 320, 232], "caracteres": "0123456789.-"}}
+}]}
+```
+
+Na resposta, `regioes.r1.a` substitui as chaves `cin`, `cnh_senatran` e
+`craf_papel`.
+
+Também saem do PDF Tools, porque dependem do documento:
+
+- a decisão de fazer OCR pelas regras de RG e CRAF escaneados: passa a ser
+  pela forma da página (imagem ou falta de texto), ou pedida na receita;
+- as passadas extras quando há menos de duas datas: a condição para repetir
+  também vem no pedido.
+
+A prova é a mesma do passo 2: os campos que o Tiro a Tiro extrai do acervo
+não podem piorar. CIN, CNH da SENATRAN e CRAF em papel são poucos no acervo
+(cerca de 10 arquivos), então convém juntar mais amostras antes.
 
 ## Caminho proposto: mudar de casa sem reescrever
 
