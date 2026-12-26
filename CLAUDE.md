@@ -32,14 +32,14 @@ escrever, procure a função que já faz.
   e os campos de cada uma), `PdfRequest`, `PdfResponse`, `PdfApplication`
   (workspace).
 - `leitor/leitor.py`: leitor de documentos vindo do Tiro a Tiro, serviço
-  isolado à parte (não passa pelo PHP). Cópia idêntica, já usada pelo
-  escritório e pela extensão (o cliente ainda não): ver
-  `docs/plano-leitor.md`. Instalação: `sudo sh deploy/leitor/install.sh`.
+  isolado à parte (não passa pelo PHP). Cópia idêntica, usada pelo
+  escritório, pela extensão e pelo link do cliente; o antigo segue instalado
+  no Tiro a Tiro para volta: ver `docs/plano-leitor.md`. Instalação: `sudo sh deploy/leitor/install.sh`.
 - `PdfService`: só a ordem dos passos de cada operação.
 - `PdfOcr`: que página precisa de OCR e como ela é reconhecida (Tesseract e
-  poppler). O leitor de documentos do Tiro a Tiro ainda é separado; a
-  passagem dele para cá está planejada em `docs/plano-leitor.md` e **só
-  acontece quando estiver funcionando perfeitamente**.
+  poppler). O leitor de documentos do Tiro a Tiro é um serviço à
+  parte (`leitor/`); o que falta da passagem está em `docs/plano-leitor.md` e
+  **só se faz com tudo funcionando perfeitamente**.
 - `PdfProcess`: qpdf e Ghostscript, inclusive qual senha abre um PDF.
 - Passos: `PdfUpload`, `PdfImage`, `PdfMerge`, `PdfCompress` (níveis e escada
   até `max_bytes`), `PdfRemovePassword`, `PdfInspector` (`/info`), `PdfA4` (folhas do unir).

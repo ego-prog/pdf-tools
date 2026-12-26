@@ -90,6 +90,15 @@ leitor são feitas lá, copiadas para cá (`php tests/run.php` falha se as cópi
 divergirem) e **instaladas nos dois**: sem `sudo sh deploy/leitor/install.sh`
 aqui, o escritório não recebe a mudança.
 
+Passo 4 feito (25/12/2026): o **link do cliente usa o leitor do PDF Tools**
+(`LEITOR_SOCKET_ISOLADO` em `includes/leitura_consolidar.php`). Antes da
+virada, 5 arquivos sintéticos deram resposta idêntica nos dois sockets, como
+`www-data`, e o novo atendeu 80 pedidos seguidos. Para voltar, repor
+`/run/tiro-leitor-quarentena.sock`. A tabela acima é a de antes desta virada.
+
+No mesmo dia o limite de 60 partidas por minuto derrubou o leitor novo durante
+uma releitura do acervo; foi retirado dos dois leitores.
+
 ## O que "funcionando perfeitamente" quer dizer
 
 Para passar do passo 2 ao 3:
