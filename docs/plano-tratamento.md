@@ -1,6 +1,6 @@
 # Plano: o tratamento dos arquivos recebidos pelo Tiro a Tiro é do PDF Tools
 
-Pedido do usuário em 24/12/2026, **analisado e ainda não implementado**.
+Pedido do usuário em 24/12/2026, **implementado em parte** (ver o fim deste arquivo).
 
 | Assunto | Dono |
 |---|---|
