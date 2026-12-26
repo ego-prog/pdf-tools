@@ -206,6 +206,17 @@ try {
         ]],
     ]);
 
+    $responsible = '01011980' . '55566677788' . str_repeat('0', 32);
+    $ecnpj = $fixtures->pdf('assinado-ecnpj', [
+        ['signatures' => [
+            // /Name é a empresa; o responsável do certificado prevalece.
+            ['name' => 'EMPRESA EXEMPLO LTDA:12345678000199', 'cn' => 'EMPRESA EXEMPLO LTDA:12345678000199', 'date' => $date,
+                'icp' => [2 => "JOS\xC9 RESPONSAVEL", 3 => '12345678000199', 4 => $responsible]],
+            // Sem o CPF do responsável, ficam a empresa e o CNPJ.
+            ['cn' => 'OUTRA EMPRESA LTDA', 'date' => 'D:20260313', 'icp' => [2 => 'SEM CPF', 3 => '98765432000110']],
+        ]],
+    ]);
+
     $encrypted = $data . '/assinado-com-senha.pdf';
     exec('qpdf --encrypt --user-password=abc --owner-password=xyz --bits=256 -- '
         . escapeshellarg($visible) . ' ' . escapeshellarg($encrypted));
@@ -298,6 +309,13 @@ try {
         'e-CPF e e-CNPJ (campos ICP-Brasil), duas assinaturas',
         str_contains($text, 'Assinado digitalmente no original: em 12/03/2026 por CICLANA DE SOUZA (CPF 111.222.333-44); '
             . 'em 13/03/2026 por EMPRESA EXEMPLO LTDA (CNPJ 12.345.678/0001-99).'),
+        $text
+    );
+    $text = preg_replace('/[\s\x{A0}]+/u', ' ', pdfText(saveResult($data, merge($port, [$ecnpj, $plain]))));
+    check(
+        'e-CNPJ mostra o responsável; sem os dados dele, a empresa',
+        str_contains($text, 'Assinado digitalmente no original: em 12/03/2026 por JOSÉ RESPONSAVEL (CPF 555.666.777-88); '
+            . 'em 13/03/2026 por OUTRA EMPRESA LTDA (CNPJ 98.765.432/0001-10).'),
         $text
     );
     $noAppearance = $fixtures->pdf('assinado-sem-aparencia', [

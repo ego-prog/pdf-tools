@@ -269,7 +269,8 @@ final class Fixtures
      * CMS (PKCS#7) assinado com um certificado de teste com o CN informado.
      *
      * $icp: campos ICP-Brasil do subjectAltName, ex. [1 => '01011980' . CPF . ...]
-     * (2.16.76.1.3.1 do e-CPF) ou [3 => CNPJ] (2.16.76.1.3.3 do e-CNPJ),
+     * (2.16.76.1.3.1 do e-CPF) ou [3 => CNPJ] (2.16.76.1.3.3 do e-CNPJ,
+     * com 2 = nome e 4 = nascimento + CPF + ... do responsável),
      * gravados como OCTET STRING, como nos certificados reais.
      */
     private function cms(string $commonName, array $icp = []): string

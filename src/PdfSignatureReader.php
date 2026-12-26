@@ -183,14 +183,15 @@ final class PdfSignatureReader
             return ['name' => '', 'document' => '', 'date' => ''];
         }
 
-        [$certificateName, $document] = PdfCertificate::holder(
+        [$certificateName, $document, $responsible] = PdfCertificate::holder(
             PdfObjects::bytes($signature->{'/Contents'} ?? null)
         );
 
         $name = PdfCertificate::clean(PdfObjects::text($signature->{'/Name'} ?? null));
 
         return [
-            'name'     => $name !== '' ? $name : $certificateName,
+            // No e-CNPJ, o /Name costuma ser a empresa.
+            'name'     => $name !== '' && !$responsible ? $name : $certificateName,
             'document' => $document,
             'date'     => self::formatDate(PdfObjects::text($signature->{'/M'} ?? null)),
         ];

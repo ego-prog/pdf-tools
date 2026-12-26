@@ -72,7 +72,8 @@ Tiro a Tiro na hora.
     desenhado.
 
   A implementação está em `src/PdfSignatureNotice.php`. O CPF e o CNPJ vêm
-  dos campos ICP-Brasil do certificado.
+  dos campos ICP-Brasil do certificado. No e-CNPJ saem o nome e o CPF da
+  pessoa responsável; sem esses dados, a empresa e o CNPJ.
 - **Unir sai em A4** por padrão (pedido em 24/12/2026): página maior é
   reduzida; menor não é ampliada. `page_size=original` desliga.
 - **Leitura × interpretação** (24/12/2026): ler o PDF e identificar as
@@ -122,5 +123,3 @@ Tiro a Tiro na hora.
   usuário.
 - Refatorado em 23/12/2026. Os testes (`php tests/run.php`) cobrem a
   interface e a API; a tela foi conferida num Chromium sem janela.
-- Em aberto: no e-CNPJ, mostrar o nome e o CPF do responsável em vez da
-  empresa e do CNPJ.

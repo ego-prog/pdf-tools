@@ -16,12 +16,17 @@ final class PdfCertificate
      * 2.16.76.1.3.3 no e-CNPJ (CNPJ). Sem eles, tenta o formato
      * "NOME:CPF" no CN.
      *
-     * @return array{0: string, 1: string} [nome, "CPF 123.456.789-01" ou "CNPJ ..." ou ""]
+     * No e-CNPJ vale a pessoa responsável, se o certificado trouxer o nome
+     * (2.16.76.1.3.2) e o CPF (2.16.76.1.3.4, nascimento + CPF + ...); sem
+     * um dos dois, ficam a empresa e o CNPJ.
+     *
+     * @return array{0: string, 1: string, 2: bool} [nome, "CPF 123.456.789-01" ou "CNPJ ..." ou "",
+     *         é o responsável do e-CNPJ: o nome prevalece sobre o /Name do PDF]
      */
     public static function holder(string $cms): array
     {
         if (strlen($cms) < 4 || $cms[0] !== "\x30" || !function_exists('openssl_pkcs7_read')) {
-            return ['', ''];
+            return ['', '', false];
         }
 
         // /Contents vem completado com zeros até o tamanho reservado. Não
@@ -37,7 +42,7 @@ final class PdfCertificate
                 // Descarta erros acumulados do OpenSSL.
             }
 
-            return ['', ''];
+            return ['', '', false];
         }
 
         $parsed = [];
@@ -79,6 +84,17 @@ final class PdfCertificate
                 }
             }
 
+            $responsible = false;
+
+            if (!self::validNumber($cpf, 11) && self::validNumber($cnpj, 14)) {
+                $personName = self::clean(self::utf8(self::icpBrasilField($der, 2)));
+                $personCpf  = substr(self::icpBrasilField($der, 4), 8, 11);
+
+                if ($personName !== '' && self::validNumber($personCpf, 11)) {
+                    [$commonName, $cpf, $responsible] = [$personName, $personCpf, true];
+                }
+            }
+
             // Espaço inseparável: "CPF" e o número ficam na mesma linha.
             $document = match (true) {
                 self::validNumber($cpf, 11)  => "CPF\u{A0}" . preg_replace('/^(\d{3})(\d{3})(\d{3})(\d{2})$/', '$1.$2.$3-$4', $cpf),
@@ -86,10 +102,10 @@ final class PdfCertificate
                 default                      => '',
             };
 
-            return [self::clean($commonName), $document];
+            return [self::clean($commonName), $document, $responsible];
         }
 
-        return ['', ''];
+        return ['', '', false];
     }
 
     /**
@@ -129,6 +145,12 @@ final class PdfCertificate
             : (int) hexdec(bin2hex(substr($der, $position + 2, $lengthByte & 0x7F)));
 
         return substr($der, $start, $length);
+    }
+
+    /** Campos ICP-Brasil com acento podem vir em ISO-8859-1. */
+    private static function utf8(string $text): string
+    {
+        return mb_check_encoding($text, 'UTF-8') ? $text : mb_convert_encoding($text, 'UTF-8', 'ISO-8859-1');
     }
 
     /** Posição logo após o campo de tamanho DER que começa em $position. */

@@ -22,7 +22,8 @@ declare(strict_types=1);
  * próprio local, no lugar do carimbo que não existe.
  *
  * Data e nome vêm do próprio PDF (/M e /Name do dicionário da assinatura,
- * ou o titular do certificado no CMS); o CPF/CNPJ vem do certificado. O
+ * ou o titular do certificado no CMS); o CPF/CNPJ vem do certificado. No
+ * e-CNPJ, saem o nome e o CPF da pessoa responsável (PdfCertificate). O
  * arquivo original não é alterado.
  */
 final class PdfSignatureNotice

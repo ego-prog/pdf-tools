@@ -79,6 +79,10 @@ própria assinatura e do certificado:
 
 > Assinado digitalmente no original em 12/03/2026 por Fulano de Tal (CPF 123.456.789-01).
 
+Com certificado e-CNPJ, saem o nome e o CPF da pessoa responsável, e não a
+empresa e o CNPJ (vale também para `signatures` em `/info`). Se o certificado
+não trouxer os dois dados do responsável, ficam a empresa e o CNPJ.
+
 Partes que a assinatura não informa são omitidas. Com várias assinaturas:
 "Assinado digitalmente no original: em 12/03/2026 por A (CPF …); em
 13/03/2026 por B (CPF …)."
