@@ -276,7 +276,26 @@ def cnh_senatran(png_colorido):
     return campos
 
 
-def ler(dados, tipo):
+def sem_texto(res):
+    """Nada legível saiu do arquivo: nem o texto embutido nem o OCR."""
+    partes = [res['texto']] + [v for r in res['ocr'] for v in r.values()]
+    return not re.search(r'[^\W_]', ''.join(partes))
+
+
+def reparado(dados):
+    """O PDF regravado pelo qpdf, que refaz a tabela interna de um arquivo danificado; None se não der."""
+    with tempfile.TemporaryDirectory(prefix='leitor-') as pasta:
+        entrada, saida = os.path.join(pasta, 'a.pdf'), os.path.join(pasta, 'b.pdf')
+        with open(entrada, 'wb') as f:
+            f.write(dados)
+        rodar(['qpdf', entrada, saida])
+        if not os.path.exists(saida):
+            return None
+        with open(saida, 'rb') as f:
+            return f.read()
+
+
+def ler(dados, tipo, dpi=400, reparar=True):
     inicio = time.time()
     ext = TIPOS[tipo]
     with tempfile.TemporaryDirectory(prefix='leitor-') as pasta:
@@ -288,13 +307,13 @@ def ler(dados, tipo):
             res['texto'] = rodar(['pdftotext', '-layout', arq, '-'])
             res['assinatura'] = assinatura(arq)
             if precisa_ocr(res['texto']):
-                rodar(['pdftoppm', '-r', '400', '-gray', '-png', '-l', str(PAGINAS_OCR), arq, os.path.join(pasta, 'p')])
+                rodar(['pdftoppm', '-r', str(dpi), '-gray', '-png', '-l', str(PAGINAS_OCR), arq, os.path.join(pasta, 'p')])
                 for png in sorted(p for p in os.listdir(pasta) if p.startswith('p') and p.endswith('.png')):
                     pag = int(re.search(r'(\d+)\.png$', png).group(1))
 
                     def colorida(pag=pag):
                         base = os.path.join(pasta, 'c-%d' % pag)
-                        rodar(['pdftoppm', '-r', '400', '-png', '-f', str(pag), '-l', str(pag), '-singlefile', arq, base])
+                        rodar(['pdftoppm', '-r', str(dpi), '-png', '-f', str(pag), '-l', str(pag), '-singlefile', arq, base])
                         return base + '.png' if os.path.exists(base + '.png') else None
                     r = ocr_imagem(os.path.join(pasta, png), colorida)
                     res['ocr'].append(r)
@@ -320,6 +339,13 @@ def ler(dados, tipo):
                                 res['cnh_senatran'] = campos
         else:
             res['ocr'].append(ocr_imagem(arq))
+        if ext == 'pdf' and reparar and sem_texto(res):
+            novo = reparado(dados)
+            if novo:
+                # a assinatura é a do arquivo como chegou
+                outro = ler(novo, tipo, dpi, reparar=False)
+                outro['assinatura'] = res['assinatura']
+                res = outro
         res['ms'] = int((time.time() - inicio) * 1000)
         return res
 
@@ -352,8 +378,10 @@ class Tratador(BaseHTTPRequestHandler):
         tamanho = int(self.headers.get('Content-Length') or 0)
         if tamanho <= 0 or tamanho > TAMANHO_MAX:
             return self.responder(413, {'erro': 'arquivo vazio ou acima de 15 MB'})
+        pedida = self.headers.get('X-Resolucao', '')
+        dpi = int(pedida) if pedida in ('200', '400', '600') else 400
         try:
-            self.responder(200, ler(self.rfile.read(tamanho), tipo))
+            self.responder(200, ler(self.rfile.read(tamanho), tipo, dpi))
         except subprocess.TimeoutExpired:
             self.responder(504, {'erro': 'a leitura demorou demais'})
         except Exception as e:  # noqa: BLE001 - devolve o erro ao sistema em vez de derrubar o serviço

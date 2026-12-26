@@ -43,6 +43,12 @@ Reafirmada em 26/12/2026: o PDF Tools trata o arquivo recebido como **dado
 puro**, sem saber que documento é. Isso vale também para a decisão de quando
 fazer OCR, que no `leitor.py` usa regras de RG e CRAF.
 
+Em 26/12/2026 o leitor ganhou duas coisas, sem saber que documento é: PDF de
+que não sai texto nenhum é regravado pelo `qpdf` e lido de novo (tabela
+interna danificada), e o cabeçalho `X-Resolucao` (200, 400 ou 600 dpi; padrão
+400) deixa quem chama pedir outra resolução. O Tiro a Tiro pede 200 e 600
+quando não reconhece o documento.
+
 ## A receita genérica (anotada em 26/12/2026, ainda não implementada)
 
 O PDF Tools não precisa saber que documento é: precisa saber **onde olhar e
