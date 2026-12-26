@@ -77,7 +77,10 @@ Tiro a Tiro na hora.
   reduzida; menor não é ampliada. `page_size=original` desliga.
 - **Leitura × interpretação** (24/12/2026): ler o PDF e identificar as
   palavras é do PDF Tools; interpretar os dados e classificar o documento é
-  do Tiro a Tiro.
+  do Tiro a Tiro. O tratamento do arquivo, OCR incluído, é todo daqui, e o
+  conteúdo recebido é só dado: o PDF Tools não sabe que documento é
+  (confirmado em 26/12/2026). O `leitor.py` ainda não cumpre isso: ver
+  `docs/plano-leitor.md`.
 - **Tamanho máximo.** O limite vem em cada requisição (`max_bytes`) e não há
   padrão. Se o resultado passar do limite, ele é compactado de forma
   progressiva a 150, 125, 100, 85 e 72 dpi. 72 dpi é o piso; se mesmo assim

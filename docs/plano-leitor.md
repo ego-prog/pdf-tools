@@ -38,6 +38,10 @@ CIN para decidir que leitura extra fazer, e guarda onde fica cada campo no
 cartão. No passo 6, esse conhecimento de cada documento (quais recortes, com
 que nome) passa a ser informado pelo Tiro a Tiro, e o PDF Tools só lê.
 
+Reafirmada em 26/12/2026: o PDF Tools trata o arquivo recebido como **dado
+puro**, sem saber que documento é. Isso vale também para a decisão de quando
+fazer OCR, que no `leitor.py` usa regras de RG e CRAF.
+
 ## Caminho proposto: mudar de casa sem reescrever
 
 1. **Levar o `leitor.py` como está para o PDF Tools**, com os mesmos
