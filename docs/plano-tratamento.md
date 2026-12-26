@@ -35,8 +35,13 @@ Ordem: 1) criar a rota e igualar a conversão de foto; 2) upload na ficha;
 3) confirmação; 4) demais entradas.
 
 **Passos 1 e 2 feitos (24/12/2026):** rota `POST /prepare` (docs/API.md), usada
-pelo upload na ficha e pela confirmação (`includes/arquivo_preparar.php`); faltam
-as demais entradas.
+pelo upload na ficha e pela confirmação (`includes/arquivo_preparar.php`).
+
+**Passo 4 feito (25/12/2026):** demais entradas. No recebimento: cadastro por
+leitura, CR do clube, procurador, identidade de terceiro, livro-caixa e
+protocolo (a foto vira PDF). Comprovante pelo link e GT da extensão: só na
+confirmação, porque o que não foi conferido não passa por aqui. CR do clube,
+livro-caixa e procurador não foram testados na tela.
 
 ## Antes de implementar
 
