@@ -11,6 +11,7 @@ declare(strict_types=1);
  * POST /api/v1/compress
  * POST /api/v1/remove-password
  * POST /api/v1/rotate
+ * POST /api/v1/split
  * POST /api/v1/ocr
  * POST /api/v1/extract-text
  * POST /api/v1/info

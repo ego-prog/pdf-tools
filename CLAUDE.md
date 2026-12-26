@@ -7,6 +7,7 @@ autenticada por chave (`/api/v1/*`). As operações são:
 - compactar;
 - remover senha;
 - girar páginas;
+- separar páginas (um PDF só com as pedidas);
 - PDF pesquisável e extrair texto (OCR);
 - informações;
 - preparar arquivo recebido (`/prepare`: foto vira PDF, PDF sai sem senha,
@@ -42,7 +43,7 @@ escrever, procure a função que já faz.
   **só se faz com tudo funcionando perfeitamente**.
 - `PdfProcess`: qpdf e Ghostscript, inclusive qual senha abre um PDF.
 - Passos: `PdfUpload`, `PdfImage`, `PdfMerge`, `PdfCompress` (níveis e escada
-  até `max_bytes`), `PdfRemovePassword`, `PdfInspector` (`/info`), `PdfA4` (folhas do unir).
+  até `max_bytes`), `PdfRemovePassword`, `PdfSplit`, `PdfInspector` (`/info`), `PdfA4` (folhas do unir).
 - `PdfPages`: objetos e páginas de um PDF, com o tamanho visível.
 - Assinatura: `PdfSignatureNotice` coordena `PdfSignatureReader`,
   `PdfSignatureRemoval`, `PdfSignatureStamp` e `PdfCertificate`.
@@ -60,7 +61,8 @@ Tiro a Tiro na hora.
   navegador por streaming.
 - **O original nunca é alterado.** Toda operação trabalha numa cópia.
 - **Assinatura digital.** Toda operação que reescreve o PDF invalida a
-  assinatura: unir, compactar, remover senha, girar e tornar pesquisável. Por
+  assinatura: unir, compactar, remover senha, girar, separar e tornar
+  pesquisável. Por
   isso:
   - o campo de assinatura é removido;
   - o carimbo visível original é mantido como parte da página. O carimbo
@@ -115,8 +117,6 @@ Tiro a Tiro na hora.
 
 ## Pendências (em 2026-12-04)
 
-- Separar páginas: é o último item do pedido do Tiro a Tiro e ainda não foi
-  feito.
 - Conferir se o nginx do servidor já tem `fastcgi_max_temp_file_size 0` e se
   o proxy `/pdf-tools/` do Tiro a Tiro tem `proxy_read_timeout 330s` e
   `proxy_max_temp_file_size 0`. Mexer nesses arquivos exige o sudo do

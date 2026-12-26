@@ -556,6 +556,61 @@ try {
         check("páginas {$pages} ({$why}) → invalid_pages", $r['status'] === 400 && ($error['error'] ?? '') === 'invalid_pages', $r['body']);
     }
 
+    echo "Separar páginas\n";
+    $split = static fn (string $file, string $pages, string $password = '', ?string $maxBytes = null): array =>
+        post($port, ['operation' => 'split', 'pages' => $pages, 'password' => $password, 'pdf' => new CURLFile($file)]
+            + ($maxBytes === null ? [] : ['max_bytes' => $maxBytes]));
+    // Só as páginas do texto, na ordem em que saíram.
+    $pageTexts = static function (string $file): string {
+        preg_match_all('/Folha (\d)/', pdfText($file), $m);
+
+        return implode(',', $m[1]);
+    };
+    $sheets = $fixtures->pdf('folhas', [['text' => 'Folha 1'], ['text' => 'Folha 2'], ['text' => 'Folha 3', 'rotate' => 90], ['text' => 'Folha 4'], ['text' => 'Folha 5']]);
+
+    $r = $split($sheets, ' 1, 3-4 ');
+    $file = saveResult($data, $r);
+    check('páginas 1,3-4, mantendo o giro', $r['status'] === 200 && $pageTexts($file) === '1,3,4' && $rotations($file) === '0,90,0'
+        && ($r['headers']['x-pdf-signed-documents'] ?? null) === '', $r['status'] . ' ' . $pageTexts($file));
+    exec('qpdf --qdf --object-streams=disable ' . escapeshellarg($file) . ' -', $raw);
+    check('conteúdo das páginas de fora não vai junto', !preg_match('/Folha [25]/', implode("\n", $raw)));
+    check('o original não muda', $pageTexts($sheets) === '1,2,3,4,5');
+
+    $r = $split($sheets, '5,2');
+    check('ordem escrita é respeitada', $r['status'] === 200 && $pageTexts(saveResult($data, $r)) === '5,2', $r['status'] . ' ' . $r['body']);
+
+    // A assinatura fica na página 1; separar só a 2 ainda leva o aviso.
+    $signedSheets = $fixtures->pdf('folhas-assinadas', [
+        ['text' => 'Folha 1', 'signatures' => [['rect' => [40, 100, 240, 160], 'name' => 'CICRANO DE SOUZA', 'date' => 'D:20260312101500']]],
+        ['text' => 'Folha 2'],
+    ]);
+    $r = $split($signedSheets, '2');
+    $file = saveResult($data, $r);
+    check('assinado: aviso mesmo sem a página da assinatura', $r['status'] === 200 && $pageTexts($file) === '2'
+        && ($r['headers']['x-pdf-signed-documents'] ?? null) === '0' && signatureFieldCount($file) === 0
+        && str_contains(preg_replace('/[\s\x{A0}]+/u', ' ', pdfText($file)), 'CICRANO DE SOUZA'), $r['status'] . ' ' . json_encode($r['headers']));
+
+    $sheetsEncrypted = $data . '/folhas-senha.pdf';
+    exec('qpdf --encrypt --user-password=abc --owner-password=xyz --bits=256 -- ' . escapeshellarg($sheets) . ' ' . escapeshellarg($sheetsEncrypted));
+    $r = $split($sheetsEncrypted, '2', 'abc');
+    $file = saveResult($data, $r);
+    exec('qpdf --is-encrypted ' . escapeshellarg($file), $ignored, $splitExit);
+    check('PDF com senha: sai sem ela', $r['status'] === 200 && $splitExit === 2 && $pageTexts($file) === '2', $r['status'] . ' ' . $r['body']);
+    $r = $split($sheetsEncrypted, '2');
+    check('sem senha → password_required', $r['status'] === 422 && (json_decode($r['body'], true)['error'] ?? '') === 'password_required', $r['body']);
+
+    foreach (['' => 'vazio', '6' => 'fora do documento', '3-2' => 'invertido', 'a' => 'formato'] as $pages => $why) {
+        $r = $split($sheets, (string) $pages);
+        check("separar \"{$pages}\" ({$why}) → invalid_pages", $r['status'] === 400 && (json_decode($r['body'], true)['error'] ?? '') === 'invalid_pages', $r['body']);
+    }
+
+    $scanned = $fixtures->scannedPdf('separar-digitalizado', 3, 200);
+    $half = (int) (filesize($scanned) / 4);
+    $r = $split($scanned, '2', '', (string) $half);
+    check('max_bytes compacta o recorte', $r['status'] === 200 && strlen($r['body']) <= $half && ($r['headers']['x-pdf-compression-dpi'] ?? '') !== '', $r['status'] . ' ' . strlen($r['body']) . " {$half} " . json_encode($r['headers']));
+    $r = $split($scanned, '2', '', '100');
+    check('limite impossível → size_limit_exceeded', $r['status'] === 422 && (json_decode($r['body'], true)['error'] ?? '') === 'size_limit_exceeded', substr($r['body'], 0, 200));
+
     echo "Informações\n";
     $info = static function (string $file, ?string $password = null) use ($port): array {
         $fields = ['operation' => 'info', 'pdf' => new CURLFile($file)];
@@ -641,7 +696,7 @@ try {
     $r = $api('remove-password', ['pdf' => new CURLFile($plainEncrypted), 'password' => 'errada']);
     check('remove-password com senha errada → 422', $r['status'] === 422 && ($r['error']['error'] ?? '') === 'invalid_password', $r['body']);
 
-    foreach (['image-to-pdf' => ['image[0]' => new CURLFile($landscape)], 'compress' => ['pdf' => new CURLFile($plain)], 'rotate' => ['pdf' => new CURLFile($plain), 'angle' => '90']] as $route => $fields) {
+    foreach (['image-to-pdf' => ['image[0]' => new CURLFile($landscape)], 'compress' => ['pdf' => new CURLFile($plain)], 'rotate' => ['pdf' => new CURLFile($plain), 'angle' => '90'], 'split' => ['pdf' => new CURLFile($plain), 'pages' => '1']] as $route => $fields) {
         $r = $api($route, $fields);
         check("{$route} pela API", $r['status'] === 200 && str_starts_with($r['body'], '%PDF'), substr($r['body'], 0, 200));
     }

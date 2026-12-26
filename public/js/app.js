@@ -8,6 +8,8 @@ const toolButtons = document.querySelectorAll('.tool-button');
 const rotateOptions = byId('rotateOptions');
 const rotateAngle = byId('rotateAngle');
 const rotatePages = byId('rotatePages');
+const splitOptions = byId('splitOptions');
+const splitPages = byId('splitPages');
 const infoResult = byId('infoResult');
 const textResult = byId('textResult');
 const textContent = byId('textContent');
@@ -117,6 +119,15 @@ const TOOLS = {
         button: 'Girar páginas',
         progress: 'Girando páginas...',
         success: 'Páginas giradas com sucesso.',
+    },
+    split: {
+        ...ONE_PDF,
+        maxSize: true,
+        options: splitOptions,
+        fields: () => ({ pages: splitPages.value }),
+        button: 'Separar páginas',
+        progress: 'Separando páginas...',
+        success: 'PDF criado com as páginas escolhidas.',
     },
     ocr: {
         ...ONE_DOCUMENT,

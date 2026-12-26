@@ -77,6 +77,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET') {
                     <button
                         type="button"
                         class="tool-button"
+                        data-operation="split">
+                        Separar páginas
+                    </button>
+
+                    <button
+                        type="button"
+                        class="tool-button"
                         data-operation="ocr">
                         PDF pesquisável
                     </button>
@@ -150,6 +157,29 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET') {
                         id="rotatePages"
                         inputmode="numeric"
                         placeholder="Todas — ou, por exemplo, 1,3-5">
+
+                </div>
+
+                <div
+                    class="split-options"
+                    id="splitOptions"
+                    hidden>
+
+                    <label for="splitPages">
+                        Páginas a separar
+                    </label>
+
+                    <input
+                        type="text"
+                        id="splitPages"
+                        inputmode="numeric"
+                        placeholder="Por exemplo, 1,3-5">
+
+                    <small>
+                        O novo PDF leva só essas páginas, na ordem escrita.
+                        Para separar outro documento do mesmo arquivo, troque
+                        as páginas e envie de novo.
+                    </small>
 
                 </div>
 

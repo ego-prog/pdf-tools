@@ -240,6 +240,57 @@ final class PdfService
     }
 
     /**
+     * Separa páginas: um PDF só com as pedidas, na ordem escrita em $pages
+     * ("1,3-5", a partir de 1). Sai sem senha. PDF assinado recebe o aviso
+     * antes do recorte, então ele vai em todas as páginas escolhidas, mesmo
+     * que a da assinatura fique de fora.
+     */
+    public function split(
+        string $workspace,
+        array $file,
+        string $pages,
+        string $password,
+        ?int $maxBytes = null
+    ): PdfResult {
+        $startedAt = microtime(true);
+
+        if (trim($pages) === '') {
+            throw new PdfToolException('invalid_pages', 'Informe as páginas a separar, como no exemplo: 1,3-5.');
+        }
+
+        $inputFile = $this->upload->save($file, $workspace, 'entrada');
+        $password  = $this->requireOpeningPassword($inputFile, $password);
+        $range     = $this->translating(
+            [$inputFile],
+            fn () => self::pageRange($pages, $this->process->pageCount($inputFile, $workspace, $password))
+        );
+
+        $noticeFile = $this->applyNotice($workspace, $inputFile, $password);
+
+        if ($noticeFile !== null) {
+            $inputFile = $noticeFile;
+        } elseif ($password !== '') {
+            $inputFile = $this->decrypt($workspace, $inputFile, $password);
+        }
+
+        $outputFile = $workspace . '/separado.pdf';
+        $this->translating(
+            [$inputFile],
+            fn () => (new PdfSplit($this->process))->extract($inputFile, $outputFile, $range)
+        );
+
+        $signed = $noticeFile !== null ? [0] : [];
+
+        if ($maxBytes === null) {
+            return new PdfResult($outputFile, $signed);
+        }
+
+        [$outputFile, $dpi] = (new PdfCompress($this->process))->fitWithin($outputFile, $maxBytes, $startedAt);
+
+        return new PdfResult($outputFile, $signed, $dpi);
+    }
+
+    /**
      * PDF pesquisável: recebe PDF ou imagem e põe o texto reconhecido
      * (PdfOcr) sobre as páginas digitalizadas. Sai sem senha; PDF assinado
      * recebe o aviso, como nas demais operações que reescrevem o arquivo.

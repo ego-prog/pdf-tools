@@ -97,6 +97,13 @@ final class PdfController
                 PdfRequest::string('pages'),
                 PdfRequest::string('password')
             ),
+            'split' => static fn (PdfService $service, string $workspace) => $service->split(
+                $workspace,
+                PdfRequest::singleUpload('pdf'),
+                PdfRequest::string('pages'),
+                PdfRequest::string('password'),
+                PdfRequest::maxBytes('max_bytes')
+            ),
             'ocr' => static fn (PdfService $service, string $workspace) => $service->ocr(
                 $workspace,
                 PdfRequest::singleUpload('pdf'),

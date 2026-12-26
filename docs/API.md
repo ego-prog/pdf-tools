@@ -1,8 +1,8 @@
 # PDF Tools — API v1
 
 Mesmas operações da interface (unir, imagem para PDF, compactar, remover
-senha, girar páginas, PDF pesquisável, extrair texto e informações), para
-integração com outros sistemas, como o Tiro a Tiro.
+senha, girar páginas, separar páginas, PDF pesquisável, extrair texto e
+informações), para integração com outros sistemas, como o Tiro a Tiro.
 
 ## Endereço
 
@@ -197,6 +197,28 @@ Página fora do documento, intervalo invertido ou formato inválido dão
 `400 invalid_pages`. Quando a página está fora, a resposta traz também
 `pages`, o total de páginas do PDF.
 
+### `POST /split`
+
+Separa páginas: devolve **um** PDF só com as pedidas. Para separar vários
+documentos do mesmo arquivo, faça uma chamada para cada um.
+
+| Campo | Tipo | |
+|---|---|---|
+| `pdf` | arquivo | |
+| `pages` | texto | obrigatório; páginas a separar, a partir de 1, como `1,3-5`. Saem na ordem escrita |
+| `password` | texto | opcional; só para PDF que exige senha para abrir |
+| `max_bytes` | texto | opcional; igual ao do `/compress` |
+
+- O resultado leva só o conteúdo das páginas pedidas. O giro de cada uma é
+  mantido; marcadores (sumário) do original não vão.
+- O PDF sai sem senha.
+- PDF assinado recebe o aviso e mantém o carimbo, como no `/merge`. O aviso
+  vai em todas as páginas separadas, mesmo que a da assinatura fique de fora.
+  `X-Pdf-Signed-Documents` funciona como no `/compress`.
+
+`pages` vazio ou inválido e página fora do documento dão `400 invalid_pages`,
+como no `/rotate`.
+
 ### `POST /ocr`
 
 Devolve o PDF **pesquisável**: o texto reconhecido é posto, invisível, sobre
@@ -294,12 +316,12 @@ as posições dos arquivos com problema (base 0, na ordem de `pdf[]` ou
 | HTTP | `error` | Significado |
 |---|---|---|
 | 400 | `invalid_request` | campo ausente ou com tipo errado, número de arquivos inválido, nível inválido |
-| 400 | `invalid_pdf` | o arquivo enviado não é PDF (compress, remove-password, rotate, info) |
+| 400 | `invalid_pdf` | o arquivo enviado não é PDF (compress, remove-password, rotate, split, info) |
 | 400 | `invalid_file` | no merge, ocr e extract-text, arquivo que não é PDF, JPG nem PNG (`indices` quando há vários) |
 | 400 | `invalid_image` | no image-to-pdf, arquivo que não é JPG nem PNG (`indices` quando há vários) |
 | 400 | `upload_failed` | falha no envio do arquivo |
 | 400 | `no_password` | remove-password em PDF sem criptografia |
-| 400 | `invalid_pages` | páginas inválidas no rotate (`pages` = total do PDF, quando fora do documento) |
+| 400 | `invalid_pages` | páginas inválidas no rotate ou no split (`pages` = total do PDF, quando fora do documento) |
 | 401 | `unauthorized` | chave ausente ou inválida |
 | 404 | `not_found` | rota inexistente |
 | 405 | `method_not_allowed` | método HTTP errado |
@@ -310,7 +332,7 @@ as posições dos arquivos com problema (base 0, na ordem de `pdf[]` ou
 | 422 | `invalid_image` | imagem corrompida ou ilegível (`indices` quando há vários) |
 | 422 | `image_too_large` | imagem com pixels demais para converter (`indices` quando há vários) |
 | 422 | `too_many_pages` | ocr ou extract-text com mais de 40 páginas para reconhecer (`pages`, `max_pages`) |
-| 422 | `size_limit_exceeded` | resultado do merge, image-to-pdf, ocr ou compress não coube em `max_bytes` nem a 72 dpi (`max_bytes`, `smallest_bytes`) |
+| 422 | `size_limit_exceeded` | resultado do merge, image-to-pdf, ocr, compress ou split não coube em `max_bytes` nem a 72 dpi (`max_bytes`, `smallest_bytes`) |
 | 500 | `internal_error` | erro inesperado (detalhes só no log do servidor) |
 | 503 | `api_disabled` | nenhuma chave de API cadastrada |
 | 504 | `timeout` | processamento excedeu o tempo limite (120 s por padrão) |
