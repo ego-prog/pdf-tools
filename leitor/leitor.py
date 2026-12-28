@@ -295,6 +295,14 @@ def reparado(dados):
             return f.read()
 
 
+def resolucao(arq, dpi):
+    """A resolução pedida vale para páginas até o tamanho ofício. Foto ou digitalização posta numa página enorme
+    viraria uma imagem de dezenas de megapixels e a leitura estouraria o tempo: nela, sai como se fosse um A4."""
+    info = rodar(['pdfinfo', '-f', '1', '-l', str(PAGINAS_OCR), arq])
+    lado = max((float(n) for par in re.findall(r'size:\s+([\d.]+) x ([\d.]+)', info) for n in par), default=0)
+    return dpi if lado <= 1008 else max(1, round(dpi * 842 / lado))
+
+
 def ler(dados, tipo, dpi=400, reparar=True):
     inicio = time.time()
     ext = TIPOS[tipo]
@@ -307,13 +315,14 @@ def ler(dados, tipo, dpi=400, reparar=True):
             res['texto'] = rodar(['pdftotext', '-layout', arq, '-'])
             res['assinatura'] = assinatura(arq)
             if precisa_ocr(res['texto']):
-                rodar(['pdftoppm', '-r', str(dpi), '-gray', '-png', '-l', str(PAGINAS_OCR), arq, os.path.join(pasta, 'p')])
+                efetiva = resolucao(arq, dpi)
+                rodar(['pdftoppm', '-r', str(efetiva), '-gray', '-png', '-l', str(PAGINAS_OCR), arq, os.path.join(pasta, 'p')])
                 for png in sorted(p for p in os.listdir(pasta) if p.startswith('p') and p.endswith('.png')):
                     pag = int(re.search(r'(\d+)\.png$', png).group(1))
 
                     def colorida(pag=pag):
                         base = os.path.join(pasta, 'c-%d' % pag)
-                        rodar(['pdftoppm', '-r', str(dpi), '-png', '-f', str(pag), '-l', str(pag), '-singlefile', arq, base])
+                        rodar(['pdftoppm', '-r', str(efetiva), '-png', '-f', str(pag), '-l', str(pag), '-singlefile', arq, base])
                         return base + '.png' if os.path.exists(base + '.png') else None
                     r = ocr_imagem(os.path.join(pasta, png), colorida)
                     res['ocr'].append(r)
@@ -326,7 +335,7 @@ def ler(dados, tipo, dpi=400, reparar=True):
                     if pag == 1 and 'craf_papel' not in res and re.search(r'CERTIFICADO DE REGISTRO DE ARMA DE FOGO', re.sub(r'\s+', ' ', (r.get('psm3', '') + r.get('psm11', '')).upper())) \
                             and not re.search(r'SISGCORP|POL.CIA FEDERAL|SINARM', (res['texto'] + r.get('psm3', '')).upper()):
                         base = os.path.join(pasta, 'cc-%d' % pag)
-                        rodar(['pdftoppm', '-r', '200', '-png', '-f', str(pag), '-l', str(pag), '-singlefile', arq, base])
+                        rodar(['pdftoppm', '-r', str(resolucao(arq, 200)), '-png', '-f', str(pag), '-l', str(pag), '-singlefile', arq, base])
                         if os.path.exists(base + '.png'):
                             campos = craf_papel_campos(base + '.png')
                             if campos:
