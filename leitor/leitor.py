@@ -94,10 +94,10 @@ def assinatura(caminho):
 DATA = re.compile(r'\b\d{2}/\d{2}/\d{4}\b')
 
 
-def ocr_imagem(caminho, colorida=None):
+def ocr_imagem(caminho, colorida=None, menor=None):
     """OCR em cinza; se quase não sai data (fundo estampado em rosa/vermelho, como a carteira da OAB),
     repete no canal vermelho da imagem colorida, borrada de leve e com limiar, que apaga o fundo.
-    colorida: função que devolve o caminho da versão colorida (só é chamada se precisar)."""
+    colorida: função que devolve o caminho da versão colorida; menor: a da página em resolução média (só se precisar)."""
     r = {
         'psm3': rodar(['tesseract', caminho, '-', '-l', 'por', '--psm', '3']),
         'psm11': rodar(['tesseract', caminho, '-', '-l', 'por', '--psm', '11']),
@@ -115,6 +115,13 @@ def ocr_imagem(caminho, colorida=None):
                '-compose', 'Divide_Src', '-composite', '-level', '50%,95%', plana])
         if os.path.exists(plana):
             r['psm3f'] = rodar(['tesseract', plana, '-', '-l', 'por', '--psm', '3'])
+        # fundo riscado de segurança (identidade de magistrado): mediana tira o risco; em resolução alta o risco volta a atrapalhar
+        lisa = os.path.join(os.path.dirname(caminho), 'm-' + os.path.basename(caminho) + '.png')
+        media = menor() if menor else caminho
+        if media:
+            rodar(['convert', media, '-colorspace', 'Gray', '-resize', 'x2200>', '-median', '3', '-level', '30%,75%', lisa])
+        if os.path.exists(lisa):
+            r['psm3m'] = rodar(['tesseract', lisa, '-', '-l', 'por', '--psm', '3'])
     return r
 
 
@@ -324,7 +331,11 @@ def ler(dados, tipo, dpi=400, reparar=True):
                         base = os.path.join(pasta, 'c-%d' % pag)
                         rodar(['pdftoppm', '-r', str(efetiva), '-png', '-f', str(pag), '-l', str(pag), '-singlefile', arq, base])
                         return base + '.png' if os.path.exists(base + '.png') else None
-                    r = ocr_imagem(os.path.join(pasta, png), colorida)
+                    def menor(pag=pag):
+                        base = os.path.join(pasta, 'md-%d' % pag)
+                        rodar(['pdftoppm', '-r', str(resolucao(arq, 200)), '-gray', '-png', '-f', str(pag), '-l', str(pag), '-singlefile', arq, base])
+                        return base + '.png' if os.path.exists(base + '.png') else None
+                    r = ocr_imagem(os.path.join(pasta, png), colorida, menor)
                     res['ocr'].append(r)
                     if pag == 1 and re.search(r'REGISTRO\s+GERAL\s*-\s*CPF', (r.get('psm3', '') + r.get('psm11', '')).upper()):
                         cor = colorida(pag)
