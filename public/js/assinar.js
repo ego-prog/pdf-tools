@@ -4,7 +4,7 @@
     'use strict';
 
     // Tamanho do carimbo em pontos e resolução da imagem da página (PdfSignBox e PdfPageImage).
-    const STAMP = { width: 210, height: 60 };
+    const STAMP = { width: 200, height: 44 };
     const POINTS_PER_PIXEL = 72 / 80;
     const NO_SERVER = 'Não foi possível falar com o servidor. Verifique a conexão e tente novamente.';
 

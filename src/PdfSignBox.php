@@ -3,16 +3,22 @@
 declare(strict_types=1);
 
 /**
- * Carimbo retangular da assinatura nova, no lugar que o usuário escolheu: o desenho
- * é a aparência do próprio campo de assinatura, e a página não é reduzida.
+ * Carimbo retangular da assinatura nova, no lugar que o usuário escolheu: o desenho é a
+ * aparência do próprio campo de assinatura, e a página não é reduzida. Segue o selo do
+ * gov.br (marca à esquerda, quatro linhas à direita, sem moldura nem fundo), com a marca
+ * da ICP-Brasil e o tipo do certificado no lugar do logotipo.
  */
 final class PdfSignBox
 {
-    /** Tamanho do carimbo em pontos (cerca de 7,4 × 2,1 cm). */
-    public const WIDTH  = 210.0;
-    public const HEIGHT = 60.0;
+    /** Tamanho do carimbo em pontos (cerca de 7 × 1,6 cm). As telas usam os mesmos valores. */
+    public const WIDTH  = 200.0;
+    public const HEIGHT = 44.0;
 
-    private const PADDING = 6.0;
+    /** Largura reservada à marca, à esquerda. */
+    private const MARK = 60.0;
+
+    /** A Helvetica em negrito é um pouco mais larga que a normal, de quem temos as medidas. */
+    private const BOLD = 1.1;
 
     /**
      * Cria a aparência e diz onde ela fica na página.
@@ -20,10 +26,11 @@ final class PdfSignBox
      * $x e $y são o canto superior esquerdo do carimbo, em fração (0 a 1) da largura e
      * da altura da página como ela é vista. O carimbo é puxado para dentro da página.
      *
-     * @param list<string> $lines título, nome e demais linhas
+     * @param list<string> $mark marca à esquerda (ex.: ["ICP-Brasil", "A3"])
+     * @param list<string> $lines título, nome, data e onde verificar
      * @return array{0: string, 1: array} [referência do form XObject, /Rect]
      */
-    public static function create(PdfObjects $objects, array $page, string $fontRef, array $lines, float $x, float $y): array
+    public static function create(PdfObjects $objects, array $page, string $fontRef, array $mark, array $lines, float $x, float $y): array
     {
         [$x0, $y0, $x1, $y1] = $page['cropBox'] ?? $page['mediaBox'];
         [$width, $height]    = PdfPages::visibleSize($page);
@@ -49,40 +56,60 @@ final class PdfSignBox
             $ys[] = $b * $px + $d * $py + $f;
         }
 
-        $form = $objects->addStream(self::draw($lines), (object) [
+        $bold = $objects->add((object) [
+            '/Type'     => '/Font',
+            '/Subtype'  => '/Type1',
+            '/BaseFont' => '/Helvetica-Bold',
+            '/Encoding' => '/WinAnsiEncoding',
+        ]);
+        $form = $objects->addStream(self::draw($mark, $lines), (object) [
             '/Type'      => '/XObject',
             '/Subtype'   => '/Form',
             '/BBox'      => [0, 0, self::WIDTH, self::HEIGHT],
             '/Matrix'    => [$a, $b, $c, $d, 0, 0],
-            '/Resources' => (object) ['/Font' => (object) ['/F0' => $fontRef]],
+            '/Resources' => (object) ['/Font' => (object) ['/F0' => $fontRef, '/F1' => $bold]],
         ]);
 
         return [$form, [min($xs), min($ys), max($xs), max($ys)]];
     }
 
-    /** @param list<string> $lines */
-    private static function draw(array $lines): string
+    /**
+     * @param list<string> $mark
+     * @param list<string> $lines
+     */
+    private static function draw(array $mark, array $lines): string
     {
-        $n     = static fn (float $v): string => PdfSyntax::number($v);
-        $inner = self::WIDTH - 2 * self::PADDING;
-        $step  = (self::HEIGHT - 2 * self::PADDING) / max(1, count($lines));
-        $text  = '';
+        $n = static fn (float $v): string => PdfSyntax::number($v);
 
-        foreach (array_values($lines) as $index => $line) {
+        // Escreve a partir de $x, ou centrado em torno dele, diminuindo até caber em $room.
+        $write = static function (string $font, string $line, float $size, float $x, float $y, float $room, bool $center = false) use ($n): string {
             $encoded = PdfHelvetica::encode($line);
-            $size    = $index === 1 ? 9.0 : 7.0; // o nome em destaque
+            $factor  = $font === '/F1' ? self::BOLD : 1.0;
 
-            while ($size > 3 && PdfHelvetica::width($encoded, $size) > $inner) {
+            while ($size > 3 && PdfHelvetica::width($encoded, $size) * $factor > $room) {
                 $size -= 0.25;
             }
 
-            $baseline = self::HEIGHT - self::PADDING - ($index + 0.5) * $step - $size * 0.35;
-            $text    .= 'BT /F0 ' . $n($size) . ' Tf ' . $n(self::PADDING) . ' ' . $n($baseline) . ' Td '
-                . PdfHelvetica::literal($encoded) . " Tj ET\n";
+            if ($center) {
+                $x -= PdfHelvetica::width($encoded, $size) * $factor / 2;
+            }
+
+            return 'BT ' . $font . ' ' . $n($size) . ' Tf ' . $n($x) . ' ' . $n($y) . ' Td ' . PdfHelvetica::literal($encoded) . " Tj ET\n";
+        };
+
+        $text = "0 g\n";
+
+        // Marca: uma linha no meio, ou o nome em cima e o tipo, maior, embaixo.
+        foreach ($mark as $index => $line) {
+            $type       = preg_match('/^A[1-4]$/', $line) === 1;
+            [$size, $y] = count($mark) === 1 ? [10.0, 19.0] : ($index === 0 ? [10.0, 25.0] : ($type ? [17.0, 8.0] : [10.0, 11.0]));
+            $text .= $write('/F1', $line, $size, self::MARK / 2, $y, self::MARK - 4, true);
         }
 
-        return '1 g 0 0 ' . $n(self::WIDTH) . ' ' . $n(self::HEIGHT) . " re f\n"
-            . '0.25 G 0.8 w 0.4 0.4 ' . $n(self::WIDTH - 0.8) . ' ' . $n(self::HEIGHT - 0.8) . " re S\n"
-            . "0 g\n" . $text;
+        foreach (array_values($lines) as $index => $line) {
+            $text .= $write($index === 1 ? '/F1' : '/F0', $line, 7.0, self::MARK + 2, self::HEIGHT - 10 - 10 * $index, self::WIDTH - self::MARK - 4);
+        }
+
+        return $text;
     }
 }

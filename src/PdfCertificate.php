@@ -111,7 +111,8 @@ final class PdfCertificate
     /**
      * "certificado e-CPF A3 (ICP-Brasil), emitido por AC Exemplo, válido até 10/05/2028", a partir do certificado
      * em PEM; partes ausentes são omitidas. Vazio se o certificado for ilegível. O tipo (A1 a A4) vem da política
-     * ICP-Brasil 2.16.76.1.2.N. De certificado autoassinado não se cita o emissor (é o próprio titular).
+     * ICP-Brasil 2.16.76.1.2.N. e-CPF e e-CNPJ só existem na ICP-Brasil; o do gov.br sai apenas como
+     * "certificado gov.br". De certificado autoassinado não se cita o emissor (é o próprio titular).
      */
     public static function describe(string $pem): string
     {
@@ -130,7 +131,13 @@ final class PdfCertificate
         $common = $first($info['subject']['CN'] ?? '');
         $policy = (string) ($info['extensions']['certificatePolicies'] ?? '');
 
+        if (str_contains($first($info['issuer']['CN'] ?? ''), 'Governo Federal do Brasil')) {
+            return 'certificado gov.br';
+        }
+
+        $isIcp  = in_array('ICP-Brasil', (array) ($info['issuer']['O'] ?? []), true) || str_contains($policy, '2.16.76.1.2.');
         $holder = match (true) {
+            !$isIcp => '',
             self::validNumber(substr(self::icpBrasilField($der, 3), 0, 14), 14) || preg_match('/:\s*\d{14}$/', $common) === 1 => 'e-CNPJ',
             self::validNumber(substr(self::icpBrasilField($der, 1), 8, 11), 11) || preg_match('/:\s*\d{11}$/', $common) === 1 => 'e-CPF',
             default => '',

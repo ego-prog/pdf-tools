@@ -68,7 +68,7 @@ final class PdfSign
             $this->addSignatureField($objects, $pages[0]['ref'], self::line($name), $now);
         } else {
             $page = $pages[$place['page'] - 1] ?? throw new PdfToolException('invalid_request', 'A página escolhida para o carimbo não existe no PDF.');
-            [$form, $rect] = PdfSignBox::create($objects, $page, $fontRef, self::boxLines($name, $about, $now), $place['x'], $place['y']);
+            [$form, $rect] = PdfSignBox::create($objects, $page, $fontRef, self::boxMark($about), self::boxLines($name, $now), $place['x'], $place['y']);
             $this->addSignatureField($objects, $page['ref'], self::line($name), $now, $form, $rect);
         }
 
@@ -278,22 +278,31 @@ final class PdfSign
     }
 
     /**
-     * Linhas do carimbo retangular.
+     * Marca à esquerda do carimbo. Só diz ICP-Brasil quando o certificado é dela.
      *
      * @param string $about a linha do certificado (certificateLine()), ou vazio
      * @return list<string>
      */
-    private static function boxLines(string $name, string $about, DateTimeImmutable $now): array
+    private static function boxMark(string $about): array
     {
-        $parts = $about === '' ? [] : explode(', ', $about);
+        $kind = explode(', ', $about)[0];
 
-        return array_values(array_filter([
-            'ASSINADO DIGITALMENTE',
-            self::line($name),
-            $parts[0] ?? '',
-            implode(', ', array_slice($parts, 1)),
-            $now->format('d/m/Y H:i') . ' - Confira em validar.iti.gov.br',
-        ]));
+        if (!str_contains($kind, '(ICP-Brasil)')) {
+            return ['Assinatura', 'digital'];
+        }
+
+        return preg_match('/\b(A[1-4])\b/', $kind, $match) === 1 ? ['ICP-Brasil', $match[1]] : ['ICP-Brasil'];
+    }
+
+    /** @return list<string> as linhas à direita, como no selo do gov.br */
+    private static function boxLines(string $name, DateTimeImmutable $now): array
+    {
+        return [
+            'Documento assinado digitalmente',
+            mb_strtoupper(self::line($name)),
+            'Data: ' . $now->format('d/m/Y H:i:sO'),
+            'Verifique em https://validar.iti.gov.br',
+        ];
     }
 
     /**

@@ -313,7 +313,7 @@ try {
     check('carimbo original mantido', substr_count($text, 'ASSINATURA VISIVEL') === 1, $text);
     check('nome e CPF do certificado', str_contains($text, 'Assinado digitalmente no original por BELTRANA DA SILVA (CPF 123.456.789-01).'), $text);
     $full = (string) preg_replace('/[\s\x{A0}]+/u', ' ', pdfText($result));
-    check('aviso traz hora e certificado', preg_match('/em 12\/03\/2026 às 10:15 por Fulano de Tal \(CPF 987\.654\.321-00\), certificado e-CPF, autoassinado, válido até \d\d\/\d\d\/\d{4}\./u', $full) === 1, $full);
+    check('aviso traz hora e certificado', preg_match('/em 12\/03\/2026 às 10:15 por Fulano de Tal \(CPF 987\.654\.321-00\), certificado, autoassinado, válido até \d\d\/\d\d\/\d{4}\./u', $full) === 1, $full);
 
     $a3 = $fixtures->pdf('assinado-a3', [['signatures' => [['cn' => 'FULANO DE TAL:98765432100', 'date' => 'D:20260312131500Z', 'policy' => '2.16.76.1.2.3.4']]]]);
     $full = (string) preg_replace('/[\s\x{A0}]+/u', ' ', pdfText(saveResult($data, merge($port, [$a3, $plain]))));
@@ -781,7 +781,7 @@ try {
     $r = $screen(['acao' => 'baixar', 'bilhete' => $ticket]);
     $signedFile = saveResult($data, $r);
     check('a tela baixa o assinado com o nome do original', $r['status'] === 200 && str_contains($r['headers']['content-disposition'] ?? '', 'meu contrato-assinado.pdf')
-        && $api('sign-verify', ['pdf' => new CURLFile($signedFile)])['status'] === 200 && str_contains(noticeLines($signedFile), 'ASSINADO DIGITALMENTE'), $r['status'] . ' ' . json_encode($r['headers']));
+        && $api('sign-verify', ['pdf' => new CURLFile($signedFile)])['status'] === 200 && str_contains(noticeLines($signedFile), 'Documento assinado digitalmente'), $r['status'] . ' ' . json_encode($r['headers']));
     check('depois de baixar, nada fica', glob($desk . '/*') === [] && $screen(['acao' => 'baixar', 'bilhete' => $ticket])['status'] === 404);
 
     $r = $screen(['acao' => 'abrir', 'pdf' => new CURLFile($signedFile)]);
@@ -839,6 +839,17 @@ try {
     $text = noticeLines(saveResult($data, $r));
     check('sign-prepare com certificado escreve a segunda linha', $r['status'] === 200 && str_contains($text, 'Assinado por FULANO DE TAL')
         && preg_match('/Certificado e-CPF A3 \(ICP-Brasil\), emitido por AC TESTE, válido até \d\d\/\d\d\/\d{4}/u', $text) === 1, $r['status'] . ' ' . $text);
+    $r = $api('sign-prepare', ['pdf' => new CURLFile($plain), 'name' => 'Fulano de Tal', 'stamp_page' => '1', 'stamp_x' => '0.3', 'stamp_y' => '0.7', 'certificate' => base64_encode((string) file_get_contents("$data/titular.der"))]);
+    $text = noticeLines(saveResult($data, $r));
+    check('selo no padrão: marca ICP-Brasil e tipo, quatro linhas, sem certificadora', str_contains($text, 'ICP-Brasil') && str_contains($text, 'A3') && str_contains($text, 'FULANO DE TAL')
+        && preg_match('/Data: \d\d\/\d\d\/\d{4} \d\d:\d\d:\d\d-0300/', $text) === 1 && str_contains($text, 'Verifique em https://validar.iti.gov.br') && !str_contains($text, 'AC TESTE'), $text);
+    $r = $api('sign-prepare', ['pdf' => new CURLFile($plain), 'name' => 'Fulano', 'stamp_page' => '1', 'stamp_x' => '0.3', 'stamp_y' => '0.7']);
+    check('sem certificado o selo não diz ICP-Brasil', !str_contains(noticeLines(saveResult($data, $r)), 'ICP-Brasil'));
+    exec('cd ' . escapeshellarg($data) . ' && openssl req -x509 -newkey rsa:2048 -nodes -days 2 -subj "/O=Gov-Br/CN=AC Final do Governo Federal do Brasil v1" -keyout gov.key -out gov.pem 2>/dev/null'
+        . ' && openssl req -x509 -CA gov.pem -CAkey gov.key -newkey rsa:2048 -nodes -days 2 -subj "/CN=FULANO DE TAL:98765432100" -keyout g.key -out g.pem 2>/dev/null');
+    require_once $root . '/src/PdfCertificate.php';
+    $text = PdfCertificate::describe((string) file_get_contents("$data/g.pem"));
+    check('certificado do gov.br não é chamado de e-CPF', $text === 'certificado gov.br', $text);
     $r = $api('sign-prepare', $fields + ['certificate' => 'bGl4bw==']);
     check('sign-prepare recusa certificado ilegível', $r['status'] === 400 && ($r['error']['error'] ?? '') === 'invalid_request', $r['body']);
 
@@ -848,9 +859,9 @@ try {
         $r = $api('sign-prepare', ['pdf' => new CURLFile($two), 'name' => 'FULANO DE TAL', 'stamp_page' => (string) $page, 'stamp_x' => '0.1', 'stamp_y' => '0.2']);
         $boxed = saveResult($data, $r);
         [$w, $h] = $page === 1 ? [595, 842] : [842, 595];
-        preg_match('/xMin="([\d.]+)" yMin="([\d.]+)" xMax="[\d.]+" yMax="[\d.]+">ASSINADO</', (string) shell_exec("pdftotext -f $page -l $page -bbox " . escapeshellarg($boxed) . ' -'), $at);
-        check("carimbo no lugar escolhido, página {$page}, sem margem nas outras", $r['status'] === 200 && $at !== [] && abs($at[1] - (0.1 * $w + 6)) < 2 && abs($at[2] - 0.2 * $h - 8) < 6
-            && substr_count(noticeLines($boxed), 'ASSINADO DIGITALMENTE') === 1 && $sizes($boxed) === $sizes($two), $r['status'] . ' ' . json_encode($at) . ' ' . substr(noticeLines($boxed), 0, 300));
+        preg_match('/xMin="([\d.]+)" yMin="([\d.]+)" xMax="[\d.]+" yMax="[\d.]+">Documento</', (string) shell_exec("pdftotext -f $page -l $page -bbox " . escapeshellarg($boxed) . ' -'), $at);
+        check("carimbo no lugar escolhido, página {$page}, sem margem nas outras", $r['status'] === 200 && $at !== [] && abs($at[1] - (0.1 * $w + 62)) < 2 && abs($at[2] - 0.2 * $h - 5) < 6
+            && substr_count(noticeLines($boxed), 'Documento assinado digitalmente') === 1 && $sizes($boxed) === $sizes($two), $r['status'] . ' ' . json_encode($at) . ' ' . substr(noticeLines($boxed), 0, 300));
     }
     $bytes = (string) file_get_contents($boxed);
     preg_match('/\/ByteRange \[0 (\d+) (\d+) (\d+)/', $bytes, $m);
@@ -861,7 +872,7 @@ try {
     $boxSigned = saveResult($data, $r);
     check('assinado com carimbo passa na conferência', $r['status'] === 200 && $api('sign-verify', ['pdf' => new CURLFile($boxSigned)])['status'] === 200, (string) $r['status']);
     $merged = saveResult($data, merge($port, [$boxSigned, $plain]));
-    check('ao unir, o carimbo escolhido continua na página', str_contains(noticeLines($merged), 'ASSINADO DIGITALMENTE'), noticeLines($merged));
+    check('ao unir, o carimbo escolhido continua na página', str_contains(noticeLines($merged), 'Documento assinado digitalmente'), noticeLines($merged));
 
     foreach (['página inexistente' => ['9', '0.1', '0.1'], 'fora da folha' => ['1', '2', '0.1'], 'sem número' => ['1', 'a', '0.1']] as $case => [$page, $x, $y]) {
         $r = $api('sign-prepare', ['pdf' => new CURLFile($two), 'name' => 'X', 'stamp_page' => $page, 'stamp_x' => $x, 'stamp_y' => $y]);
