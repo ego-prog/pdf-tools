@@ -52,12 +52,8 @@ final class PdfSign
             throw new PdfToolException('invalid_pdf', 'O PDF não tem páginas.');
         }
 
-        $fontRef = $objects->add((object) [
-            '/Type'     => '/Font',
-            '/Subtype'  => '/Type1',
-            '/BaseFont' => '/Helvetica',
-            '/Encoding' => '/WinAnsiEncoding',
-        ]);
+        $fontRef = PdfHelvetica::addFont($objects);
+
         if ($place === null) {
             $encoded = array_map(PdfHelvetica::encode(...), $lines);
 
@@ -223,18 +219,15 @@ final class PdfSign
      */
     private function stamp(PdfObjects $objects, array $page, array $lines, string $fontRef): void
     {
-        $box    = $page['cropBox'] ?? $page['mediaBox'];
-        $rotate = (($page['rotate'] % 360) + 360) % 360;
+        $box                 = $page['cropBox'] ?? $page['mediaBox'];
         [$x0, $y0, $x1, $y1] = $box;
-        [$width, $height]    = PdfPages::visibleSize($page);
 
-        // Coordenadas "de leitura" (origem embaixo à esquerda de quem lê) para as da página, e a volta.
-        [$toPage, $toReading] = match ($rotate) {
-            90      => [[0, 1, -1, 0, $x1, $y0], [0, -1, 1, 0, -$y0, $x1]],
-            180     => [[-1, 0, 0, -1, $x1, $y1], [-1, 0, 0, -1, $x1, $y1]],
-            270     => [[0, -1, 1, 0, $x0, $y1], [0, 1, -1, 0, $y1, -$x0]],
-            default => [[1, 0, 0, 1, $x0, $y0], [1, 0, 0, 1, -$x0, -$y0]],
-        };
+        // Coordenadas "de leitura" para as da página, e a volta (a rotação é em quartos de
+        // volta, então a inversa é a transposta).
+        [$toPage, $width, $height] = PdfPages::readingFrame($box, $page['rotate']);
+        [$a, $b, $c, $d, $e, $f]   = $toPage;
+        $toReading = [$a, $c, $b, $d, -($a * $e + $b * $f), -($c * $e + $d * $f)];
+
         $scale  = ($width - self::MARGIN) / $width;
         $shrink = [$scale, 0, 0, $scale, 0, $height * (1 - $scale) / 2];
         $n      = static fn (float $v): string => PdfSyntax::number($v);

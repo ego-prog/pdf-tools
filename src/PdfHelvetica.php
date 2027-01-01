@@ -30,6 +30,17 @@ final class PdfHelvetica
         556, 556, 556, 556, 556, 556, 556, 584, 611, 556, 556, 556, 556, 500, 556, 500,
     ];
 
+    /** Acrescenta ao PDF a fonte (normal ou negrito) e devolve a referência. */
+    public static function addFont(PdfObjects $objects, bool $bold = false): string
+    {
+        return $objects->add((object) [
+            '/Type'     => '/Font',
+            '/Subtype'  => '/Type1',
+            '/BaseFont' => $bold ? '/Helvetica-Bold' : '/Helvetica',
+            '/Encoding' => '/WinAnsiEncoding',
+        ]);
+    }
+
     /**
      * Converte UTF-8 para WinAnsi, trocando o que não existe na
      * codificação por um equivalente ou "?".

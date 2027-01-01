@@ -103,19 +103,15 @@ final class PdfService
             $outputFile = $inputFile;
         }
 
-        $dpi = null;
-
-        if ($maxBytes !== null) {
-            if ($signed && PdfFile::size($outputFile) > $maxBytes) {
-                throw new PdfToolException(
-                    'size_limit_exceeded',
-                    'O PDF assinado passa do limite e não pode ser compactado sem invalidar a assinatura.',
-                    422
-                );
-            }
-
-            [$outputFile, $dpi] = (new PdfCompress($this->process))->fitWithin($outputFile, $maxBytes, $startedAt);
+        if ($signed && $maxBytes !== null && PdfFile::size($outputFile) > $maxBytes) {
+            throw new PdfToolException(
+                'size_limit_exceeded',
+                'O PDF assinado passa do limite e não pode ser compactado sem invalidar a assinatura.',
+                422
+            );
         }
+
+        [$outputFile, $dpi] = $this->fit($outputFile, $maxBytes, $startedAt);
 
         return new PdfResult($outputFile, [], $dpi);
     }
@@ -137,30 +133,19 @@ final class PdfService
         $startedAt = microtime(true);
         $inputFile = $this->upload->save($file, $workspace, 'entrada');
         $password  = $this->requireOpeningPassword($inputFile, $password);
-        $signed    = [];
 
-        // A cópia com o aviso já sai sem criptografia.
-        $noticeFile = $this->applyNotice($workspace, $inputFile, $password);
-
-        if ($noticeFile !== null) {
-            $inputFile = $noticeFile;
-            $signed    = [0];
-        } elseif ($password !== '') {
-            // Descriptografa antes com o qpdf: a senha vai num arquivo de
-            // argumentos, e não na linha de comando do Ghostscript.
-            $inputFile = $this->decrypt($workspace, $inputFile, $password);
-        }
-
-        $compress = new PdfCompress($this->process);
+        // Descriptografa antes com o qpdf: a senha vai num arquivo de argumentos, e não na
+        // linha de comando do Ghostscript.
+        [$inputFile, $signed] = $this->rewritable($workspace, $inputFile, $password);
 
         if ($maxBytes !== null) {
-            [$outputFile, $dpi] = $compress->fitWithin($inputFile, $maxBytes, $startedAt);
+            [$outputFile, $dpi] = $this->fit($inputFile, $maxBytes, $startedAt);
 
             return new PdfResult($outputFile, $signed, $dpi);
         }
 
         $outputFile = $workspace . '/resultado.pdf';
-        $compress->compress($inputFile, $outputFile, $level);
+        (new PdfCompress($this->process))->compress($inputFile, $outputFile, $level);
 
         return new PdfResult($outputFile, $signed);
     }
@@ -200,14 +185,6 @@ final class PdfService
     }
 
     /**
-     * Gira páginas no sentido horário (90, 180 ou 270 graus).
-     *
-     * $pages: "1,3-5" (numeração a partir de 1); vazio = todas. A
-     * criptografia do original é mantida, salvo em PDF assinado, que
-     * recebe o aviso (depois de girar, para a faixa ficar embaixo) e
-     * sai sem senha, como nas demais operações.
-     */
-    /**
      * Primeira etapa da assinatura com a chave fora do servidor (PdfSign):
      * o texto na margem e o espaço da assinatura.
      */
@@ -226,7 +203,7 @@ final class PdfService
         return new PdfResult($outputFile);
     }
 
-    /** Segunda etapa: encaixa a assinatura (CMS em base64) no PDF preparado e confere. */
+    /** Imagem de uma página, para escolher o lugar do carimbo (PdfPageImage). */
     public function pageImage(string $workspace, array $file, string $page): PdfResult
     {
         $inputFile  = $this->upload->save($file, $workspace, 'entrada');
@@ -238,6 +215,7 @@ final class PdfService
         return new PdfResult($outputFile, type: 'image/png', pageCount: $pages);
     }
 
+    /** Segunda etapa: encaixa a assinatura (CMS em base64) no PDF preparado e confere. */
     public function signFinish(string $workspace, array $file, string $signature): PdfResult
     {
         $inputFile  = $this->upload->save($file, $workspace, 'entrada');
@@ -254,6 +232,14 @@ final class PdfService
         return (new PdfSign($this->process))->verify($this->upload->save($file, $workspace, 'entrada'), $workspace);
     }
 
+    /**
+     * Gira páginas no sentido horário (90, 180 ou 270 graus).
+     *
+     * $pages: "1,3-5" (numeração a partir de 1); vazio = todas. A
+     * criptografia do original é mantida, salvo em PDF assinado, que
+     * recebe o aviso (depois de girar, para a faixa ficar embaixo) e
+     * sai sem senha, como nas demais operações.
+     */
     public function rotate(
         string $workspace,
         array $file,
@@ -270,7 +256,7 @@ final class PdfService
         $rotatedFile = $workspace . '/girado.pdf';
 
         $this->translating([$inputFile], function () use ($workspace, $inputFile, $password, $angle, $pages, $rotatedFile): void {
-            $range = self::pageRange($pages, $this->process->pageCount($inputFile, $workspace, $password));
+            $range = PdfPageRange::parse($pages, $this->process->pageCount($inputFile, $workspace, $password));
 
             $this->process->runQpdf(
                 [...PdfProcess::inputArguments($inputFile, $password), '--rotate=+' . $angle . ':' . $range, $rotatedFile],
@@ -309,16 +295,10 @@ final class PdfService
         $password  = $this->requireOpeningPassword($inputFile, $password);
         $range     = $this->translating(
             [$inputFile],
-            fn () => self::pageRange($pages, $this->process->pageCount($inputFile, $workspace, $password))
+            fn () => PdfPageRange::parse($pages, $this->process->pageCount($inputFile, $workspace, $password))
         );
 
-        $noticeFile = $this->applyNotice($workspace, $inputFile, $password);
-
-        if ($noticeFile !== null) {
-            $inputFile = $noticeFile;
-        } elseif ($password !== '') {
-            $inputFile = $this->decrypt($workspace, $inputFile, $password);
-        }
+        [$inputFile, $signed] = $this->rewritable($workspace, $inputFile, $password);
 
         $outputFile = $workspace . '/separado.pdf';
         $this->translating(
@@ -326,13 +306,7 @@ final class PdfService
             fn () => (new PdfSplit($this->process))->extract($inputFile, $outputFile, $range)
         );
 
-        $signed = $noticeFile !== null ? [0] : [];
-
-        if ($maxBytes === null) {
-            return new PdfResult($outputFile, $signed);
-        }
-
-        [$outputFile, $dpi] = (new PdfCompress($this->process))->fitWithin($outputFile, $maxBytes, $startedAt);
+        [$outputFile, $dpi] = $this->fit($outputFile, $maxBytes, $startedAt);
 
         return new PdfResult($outputFile, $signed, $dpi);
     }
@@ -357,20 +331,8 @@ final class PdfService
             fn () => $this->reader->makeSearchable($inputFile, $searchable, $workspace, $startedAt)
         );
 
-        $outputFile = $pages === [] ? $inputFile : $searchable;
-        $noticeFile = $this->applyNotice($workspace, $outputFile, '');
-        $signed     = [];
-
-        if ($noticeFile !== null) {
-            $outputFile = $noticeFile;
-            $signed     = [0];
-        }
-
-        $dpi = null;
-
-        if ($maxBytes !== null) {
-            [$outputFile, $dpi] = (new PdfCompress($this->process))->fitWithin($outputFile, $maxBytes, $startedAt);
-        }
+        [$outputFile, $signed] = $this->rewritable($workspace, $pages === [] ? $inputFile : $searchable, '');
+        [$outputFile, $dpi]    = $this->fit($outputFile, $maxBytes, $startedAt);
 
         return new PdfResult($outputFile, $signed, $dpi, $pages);
     }
@@ -510,11 +472,7 @@ final class PdfService
             $outputFile = $fitted ? $sheetsFile : $outputFile;
         }
 
-        $dpi = null;
-
-        if ($maxBytes !== null) {
-            [$outputFile, $dpi] = (new PdfCompress($this->process))->fitWithin($outputFile, $maxBytes, $startedAt);
-        }
+        [$outputFile, $dpi] = $this->fit($outputFile, $maxBytes, $startedAt);
 
         return new PdfResult($outputFile, $signed, $dpi);
     }
@@ -609,6 +567,35 @@ final class PdfService
         return $signatures > 0 ? $noticeFile : null;
     }
 
+    /**
+     * O PDF pronto para ser reescrito: assinado, vira a cópia com o aviso; com senha, a
+     * cópia sem ela; senão, é o próprio.
+     *
+     * @return array{0: string, 1: list<int>} arquivo e índices que receberam o aviso
+     */
+    private function rewritable(string $workspace, string $inputFile, string $password): array
+    {
+        $noticeFile = $this->applyNotice($workspace, $inputFile, $password);
+
+        if ($noticeFile !== null) {
+            return [$noticeFile, [0]];
+        }
+
+        return [$password === '' ? $inputFile : $this->decrypt($workspace, $inputFile, $password), []];
+    }
+
+    /**
+     * Compacta até caber no limite, se houver limite.
+     *
+     * @return array{0: string, 1: ?int} arquivo e dpi usado (null = sem compactação)
+     */
+    private function fit(string $file, ?int $maxBytes, float $startedAt): array
+    {
+        return $maxBytes === null
+            ? [$file, null]
+            : (new PdfCompress($this->process))->fitWithin($file, $maxBytes, $startedAt);
+    }
+
     /** Cópia sem criptografia. */
     private function decrypt(string $workspace, string $inputFile, string $password): string
     {
@@ -623,42 +610,6 @@ final class PdfService
     }
 
     /**
-     * Valida "1,3-5" contra o número de páginas e devolve no formato do
-     * qpdf. Vazio = todas ("1-z").
-     */
-    private static function pageRange(string $pages, int $pageCount): string
-    {
-        $pages = preg_replace('/\s+/', '', $pages) ?? '';
-
-        if ($pages === '') {
-            return '1-z';
-        }
-
-        if (!preg_match('/^\d+(-\d+)?(,\d+(-\d+)?)*$/', $pages)) {
-            throw new PdfToolException(
-                'invalid_pages',
-                'Informe as páginas como no exemplo: 1,3-5.'
-            );
-        }
-
-        foreach (explode(',', $pages) as $part) {
-            [$first, $last] = array_map('intval', explode('-', $part)) + [1 => null];
-            $last ??= $first;
-
-            if ($first < 1 || $last < $first || $last > $pageCount) {
-                throw new PdfToolException(
-                    'invalid_pages',
-                    "Páginas fora do documento: {$part} (o PDF tem {$pageCount} " . ($pageCount === 1 ? 'página' : 'páginas') . ').',
-                    400,
-                    ['pages' => $pageCount]
-                );
-            }
-        }
-
-        return $pages;
-    }
-
-    /**
      * Executa um passo sobre os arquivos dados, convertendo a falha do
      * qpdf num erro com código.
      *
@@ -669,46 +620,7 @@ final class PdfService
         try {
             return $step();
         } catch (PdfProcessException $exception) {
-            throw $this->translateQpdfFailure($exception, $inputFiles);
+            throw $exception->toToolException($inputFiles);
         }
-    }
-
-    /**
-     * O qpdf cita o arquivo problemático na saída ("qpdf: <caminho>:
-     * invalid password"), o que permite apontar qual dos arquivos falhou.
-     *
-     * @param array<int, string> $inputFiles Índice do arquivo => caminho
-     */
-    private function translateQpdfFailure(
-        PdfProcessException $exception,
-        array $inputFiles
-    ): PdfToolException {
-        $indices = [];
-
-        foreach ($inputFiles as $index => $inputFile) {
-            if (str_contains($exception->output, $inputFile . ':')) {
-                $indices[] = $index;
-            }
-        }
-
-        if (str_contains($exception->output, 'invalid password')) {
-            return new PdfToolException(
-                'invalid_password',
-                count($inputFiles) > 1
-                    ? 'A senha informada para os arquivos destacados está incorreta.'
-                    : 'A senha informada está incorreta.',
-                422,
-                ['indices' => $indices]
-            );
-        }
-
-        error_log('qpdf falhou: ' . $exception->getMessage());
-
-        return new PdfToolException(
-            'invalid_pdf',
-            'Não foi possível processar o PDF. Verifique se o arquivo não está corrompido.',
-            422,
-            ['indices' => $indices]
-        );
     }
 }

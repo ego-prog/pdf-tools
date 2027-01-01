@@ -44,9 +44,7 @@ final class PdfController
 
         $app['application']->run(
             static fn (string $workspace): PdfResult|array => $handler($app['service'], $workspace),
-            static fn (PdfResult|array $result) => $result instanceof PdfResult
-                ? PdfResponse::pdf($result)
-                : PdfResponse::json(200, $result)
+            PdfResponse::send(...)
         );
     }
 

@@ -32,22 +32,15 @@ final class PdfSignBox
      */
     public static function create(PdfObjects $objects, array $page, string $fontRef, array $mark, array $lines, float $x, float $y): array
     {
-        [$x0, $y0, $x1, $y1] = $page['cropBox'] ?? $page['mediaBox'];
-        [$width, $height]    = PdfPages::visibleSize($page);
-        $rotate              = (($page['rotate'] % 360) + 360) % 360;
+        [$width, $height] = PdfPages::visibleSize($page);
 
         $boxWidth  = min(self::WIDTH, $width);
         $boxHeight = min(self::HEIGHT * $boxWidth / self::WIDTH, $height);
         $left      = max(0.0, min($x * $width, $width - $boxWidth));
         $bottom    = max(0.0, min($height - $y * $height - $boxHeight, $height - $boxHeight));
 
-        // Das coordenadas de quem lê (origem embaixo à esquerda) para as da página.
-        [$a, $b, $c, $d, $e, $f] = match ($rotate) {
-            90      => [0, 1, -1, 0, $x1, $y0],
-            180     => [-1, 0, 0, -1, $x1, $y1],
-            270     => [0, -1, 1, 0, $x0, $y1],
-            default => [1, 0, 0, 1, $x0, $y0],
-        };
+        // Das coordenadas de quem lê para as da página.
+        [[$a, $b, $c, $d, $e, $f]] = PdfPages::readingFrame($page['cropBox'] ?? $page['mediaBox'], $page['rotate']);
         $xs = [];
         $ys = [];
 
@@ -56,12 +49,7 @@ final class PdfSignBox
             $ys[] = $b * $px + $d * $py + $f;
         }
 
-        $bold = $objects->add((object) [
-            '/Type'     => '/Font',
-            '/Subtype'  => '/Type1',
-            '/BaseFont' => '/Helvetica-Bold',
-            '/Encoding' => '/WinAnsiEncoding',
-        ]);
+        $bold = PdfHelvetica::addFont($objects, bold: true);
         $form = $objects->addStream(self::draw($mark, $lines), (object) [
             '/Type'      => '/XObject',
             '/Subtype'   => '/Form',

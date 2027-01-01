@@ -224,11 +224,6 @@ final class PdfSignDesk
     /** Roda um passo num workspace descartável e envia o resultado. */
     private function work(Closure $step): void
     {
-        $this->app['application']->run(
-            $step,
-            static fn (PdfResult|array $result) => $result instanceof PdfResult
-                ? PdfResponse::pdf($result)
-                : PdfResponse::json(200, $result)
-        );
+        $this->app['application']->run($step, PdfResponse::send(...));
     }
 }

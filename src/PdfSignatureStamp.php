@@ -28,12 +28,7 @@ final class PdfSignatureStamp
      */
     public function draw(PdfObjects $objects, array $pages, array $widgets, array $signatures, string $text, bool $forA4 = false): void
     {
-        $fontRef = $objects->add((object) [
-            '/Type'     => '/Font',
-            '/Subtype'  => '/Type1',
-            '/BaseFont' => '/Helvetica',
-            '/Encoding' => '/WinAnsiEncoding',
-        ]);
+        $fontRef = PdfHelvetica::addFont($objects);
 
         // Texto do chamador (campo notice[] da API): vai na faixa no lugar do aviso padrão.
         $marginText = $text !== '' ? $text : self::marginText(array_values($signatures));
@@ -184,7 +179,7 @@ final class PdfSignatureStamp
      */
     private function boxNotice(array $rect, int $rotate, string $text): ?string
     {
-        [$matrix, $width, $height] = self::orient($rect, $rotate);
+        [$matrix, $width, $height] = PdfPages::readingFrame($rect, $rotate);
 
         $encoded = PdfHelvetica::encode($text);
         $inner   = $width - 2 * self::BOX_PADDING;
@@ -271,7 +266,7 @@ final class PdfSignatureStamp
             $pageDict->{$key} = $box;
         }
 
-        [$matrix, $width, $stripHeight] = self::orient($strip, $rotate);
+        [$matrix, $width, $stripHeight] = PdfPages::readingFrame($strip, $rotate);
 
         $top = $stripHeight - $paddingY - $fontSize * 0.72;
 
@@ -300,27 +295,6 @@ final class PdfSignatureStamp
     }
 
     /**
-     * Sistema de coordenadas "de leitura" de um retângulo da página:
-     * origem no canto inferior esquerdo como o leitor vê a página
-     * (considerando /Rotate), eixo x para a direita.
-     *
-     * @return array{0: array, 1: float, 2: float} [matriz, largura, altura]
-     */
-    private static function orient(array $box, int $rotate): array
-    {
-        [$x0, $y0, $x1, $y1] = $box;
-        $w = $x1 - $x0;
-        $h = $y1 - $y0;
-
-        return match ($rotate) {
-            90      => [[0, 1, -1, 0, $x1, $y0], $h, $w],
-            180     => [[-1, 0, 0, -1, $x1, $y1], $w, $h],
-            270     => [[0, -1, 1, 0, $x0, $y1], $h, $w],
-            default => [[1, 0, 0, 1, $x0, $y0], $w, $h],
-        };
-    }
-
-    /**
      * Envolve o conteúdo original em q/Q (estado gráfico isolado) e
      * acrescenta carimbos e aviso, com fonte e carimbos nos recursos da
      * página.
@@ -341,8 +315,8 @@ final class PdfSignatureStamp
 
         $fonts = $objects->dictionaryCopy($resources->{'/Font'} ?? null);
 
-        $fonts->{self::FONT}       = $fontRef;
-        $resources->{'/Font'}      = $fonts;
+        $fonts->{self::FONT}  = $fontRef;
+        $resources->{'/Font'} = $fonts;
 
         if ($stamps !== []) {
             $xobjects = $objects->dictionaryCopy($resources->{'/XObject'} ?? null);
@@ -354,6 +328,6 @@ final class PdfSignatureStamp
             $resources->{'/XObject'} = $xobjects;
         }
 
-        $pageDict->{'/Resources'}  = $resources;
+        $pageDict->{'/Resources'} = $resources;
     }
 }

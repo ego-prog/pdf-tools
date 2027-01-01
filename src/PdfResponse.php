@@ -42,6 +42,16 @@ final class PdfResponse
         readfile($result->path);
     }
 
+    /**
+     * O que uma operação devolveu: arquivo ou dados.
+     *
+     * @param PdfResult|array<string, mixed> $result
+     */
+    public static function send(PdfResult|array $result): void
+    {
+        $result instanceof PdfResult ? self::pdf($result) : self::json(200, $result);
+    }
+
     public static function error(PdfToolException $exception): void
     {
         self::json($exception->httpStatus, [

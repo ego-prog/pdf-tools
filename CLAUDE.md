@@ -1,6 +1,6 @@
 # PDF Tools
 
-Ferramenta local para PDFs. Oferece interface web (`public/index.php`) e API v1
+Ferramenta local para PDFs. Oferece interface web (`views/screen.php`) e API v1
 autenticada por chave (`/api/v1/*`). As operações são:
 - unir;
 - imagem para PDF;
@@ -58,7 +58,9 @@ escrever, procure a função que já faz.
   ao baixar o assinado (aprovado em 01/01/2027). O programa do Windows não
   tem chave da API, só o bilhete. Fonte dele: `deploy/assinatura-a3/`, usada
   também pelos processos do Tiro a Tiro.
-- Interface: cada ferramenta é descrita na tabela `TOOLS` de `public/js/app.js`.
+- Interface: a página é `views/screen.php`; cada ferramenta é descrita na tabela
+  `TOOLS` de `public/js/tools.js` (os botões saem dela). `files.js` cuida dos
+  arquivos e senhas, `results.js` do que é mostrado e `app.js` da troca e do envio.
 
 O nginx serve a API direto desta pasta: uma edição pela metade derruba o
 Tiro a Tiro na hora.

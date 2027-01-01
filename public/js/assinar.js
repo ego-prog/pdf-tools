@@ -6,9 +6,7 @@
     // Tamanho do carimbo em pontos e resolução da imagem da página (PdfSignBox e PdfPageImage).
     const STAMP = { width: 200, height: 44 };
     const POINTS_PER_PIXEL = 72 / 80;
-    const NO_SERVER = 'Não foi possível falar com o servidor. Verifique a conexão e tente novamente.';
 
-    const byId = id => document.getElementById(id);
     const area = byId('signArea');
     const sheet = byId('signSheet');
     const image = byId('signImage');
@@ -133,15 +131,7 @@
 
         try {
             const blob = await (await call({ acao: 'baixar', bilhete: state.ticket })).blob();
-            const url = URL.createObjectURL(blob);
-            const link = document.createElement('a');
-
-            link.href = url;
-            link.download = state.name.replace(/\.pdf$/i, '') + '-assinado.pdf';
-            document.body.appendChild(link);
-            link.click();
-            link.remove();
-            URL.revokeObjectURL(url);
+            saveFile(blob, state.name.replace(/\.pdf$/i, '') + '-assinado.pdf');
 
             state.ticket = null;
             downloadButton.hidden = true;

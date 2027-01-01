@@ -79,6 +79,27 @@ final class PdfPages
         return $page['rotate'] % 180 === 0 ? $size : array_reverse($size);
     }
 
+    /**
+     * Sistema de coordenadas "de leitura" de um retângulo da página: origem no canto inferior
+     * esquerdo como o leitor a vê (considerando /Rotate), eixo x para a direita. A matriz
+     * leva dessas coordenadas para as da página.
+     *
+     * @return array{0: array, 1: float, 2: float} [matriz, largura, altura]
+     */
+    public static function readingFrame(array $box, int $rotate): array
+    {
+        [$x0, $y0, $x1, $y1] = $box;
+        $w = $x1 - $x0;
+        $h = $y1 - $y0;
+
+        return match (($rotate % 360 + 360) % 360) {
+            90      => [[0, 1, -1, 0, $x1, $y0], $h, $w],
+            180     => [[-1, 0, 0, -1, $x1, $y1], $w, $h],
+            270     => [[0, -1, 1, 0, $x0, $y1], $h, $w],
+            default => [[1, 0, 0, 1, $x0, $y0], $w, $h],
+        };
+    }
+
     /** Páginas na ordem do documento. */
     private static function pages(PdfObjects $objects): array
     {
