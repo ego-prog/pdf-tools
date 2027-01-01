@@ -20,6 +20,7 @@ $ocr = new PdfOcr(
 );
 
 return [
+    'process' => $process,
     'service' => new PdfService($process, new PdfUpload(), $ocr),
     'application' => new PdfApplication(
         new PdfWorkspace($config['storage']['temporary_path'])

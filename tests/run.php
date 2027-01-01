@@ -738,6 +738,64 @@ try {
     $r = $api('merge', ['pdf[0]' => new CURLFile($plain), 'pdf[1]' => new CURLFile($ownerOnly), 'password[1]' => 'qualquer']);
     check('merge ignora senha de PDF que abre sem ela', $r['status'] === 200, $r['status'] . ' ' . substr($r['body'], 0, 200));
 
+    echo "Assinar PDF avulso (bilhete)\n";
+    $screen = static fn (array $fields) => post($port, $fields, '/assinatura.php');
+    // O programa do computador: sem chave, só o bilhete no cabeçalho.
+    $program = static function (string $token, string $action, ?string $body = null) use ($port): array {
+        $ch = curl_init("http://127.0.0.1:{$port}/assinatura.php?acao={$action}");
+        curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_HTTPHEADER => ["X-Assinatura-Token: {$token}", 'Content-Type: application/octet-stream']]
+            + ($body === null ? [] : [CURLOPT_POSTFIELDS => $body]));
+        $answer = (string) curl_exec($ch);
+
+        return ['status' => (int) curl_getinfo($ch, CURLINFO_HTTP_CODE), 'body' => $answer, 'json' => json_decode($answer, true) ?? []];
+    };
+    $desk = $work . '-bilhetes';
+    $r = $screen(['acao' => 'abrir', 'pdf' => new CURLFile($plain, 'application/pdf', 'meu contrato.pdf')]);
+    $opened = json_decode($r['body'], true) ?? [];
+    $ticket = $opened['bilhete'] ?? '';
+    check('abrir devolve o bilhete e as páginas', $r['status'] === 200 && preg_match('/^[0-9a-f]{64}$/', $ticket) === 1 && ($opened['paginas'] ?? 0) === 1, $r['status'] . ' ' . substr($r['body'], 0, 200));
+    check('a pasta do bilhete não leva o código', is_dir($desk . '/' . hash('sha256', $ticket)) && !is_dir($desk . '/' . $ticket));
+    $r = $screen(['acao' => 'pagina', 'bilhete' => $ticket, 'pagina' => '1']);
+    check('a tela recebe a imagem da página', $r['status'] === 200 && str_starts_with($r['body'], "\x89PNG"), (string) $r['status']);
+    check('programa antes do lugar escolhido é recusado', $program($ticket, 'preparar', '{"nome":"X"}')['status'] === 400);
+    $r = $screen(['acao' => 'lugar', 'bilhete' => $ticket, 'stamp_page' => '1', 'stamp_x' => '0.2', 'stamp_y' => '0.6']);
+    check('a tela guarda o lugar', $r['status'] === 200, $r['body']);
+    $r = $program($ticket, 'dados');
+    check('programa vê o nome do arquivo', $r['status'] === 200 && $r['json'] === ['avulso' => true, 'arquivo' => 'meu contrato.pdf'], $r['body']);
+    check('programa recebe o PDF original', $program($ticket, 'pdf')['body'] === file_get_contents($plain));
+    $r = $program($ticket, 'preparar', (string) json_encode(['nome' => 'FULANO DE TAL:98765432100']));
+    $bytes = $r['body'];
+    check('programa recebe o preparado com o carimbo', $r['status'] === 200 && preg_match('/\/ByteRange \[0 (\d+) (\d+) (\d+)/', $bytes, $m) === 1, substr($r['body'], 0, 200));
+    file_put_contents("$data/avulso.bin", substr($bytes, 0, (int) ($m[1] ?? 0)) . substr($bytes, (int) ($m[2] ?? 0)));
+    exec('openssl req -x509 -newkey rsa:2048 -nodes -days 2 -subj "/CN=FULANO DE TAL" -keyout ' . escapeshellarg("$data/avulso.key") . ' -out ' . escapeshellarg("$data/avulso.pem") . ' 2>/dev/null');
+    exec('openssl cms -sign -binary -cades -md sha256 -outform DER -signer ' . escapeshellarg("$data/avulso.pem") . ' -inkey ' . escapeshellarg("$data/avulso.key")
+        . ' -in ' . escapeshellarg("$data/avulso.bin") . ' -out ' . escapeshellarg("$data/avulso.der"));
+    check('baixar antes de assinar é recusado', $screen(['acao' => 'baixar', 'bilhete' => $ticket])['status'] === 400);
+    $r = $program($ticket, 'fechar', 'lixo');
+    check('assinatura ilegível é recusada, com a mensagem em "erro"', $r['status'] === 400 && isset($r['json']['erro']), $r['body']);
+    $r = $program($ticket, 'fechar', (string) file_get_contents("$data/avulso.der"));
+    check('programa fecha a assinatura', $r['status'] === 200 && ($r['json']['assinado_por'] ?? '') === 'FULANO DE TAL', $r['body']);
+    check('bilhete assinado não serve de novo ao programa', $program($ticket, 'pdf')['status'] === 404);
+    $r = $screen(['acao' => 'situacao', 'bilhete' => $ticket]);
+    check('a tela sabe quem assinou', str_contains($r['body'], 'FULANO DE TAL'), $r['body']);
+    $r = $screen(['acao' => 'baixar', 'bilhete' => $ticket]);
+    $signedFile = saveResult($data, $r);
+    check('a tela baixa o assinado com o nome do original', $r['status'] === 200 && str_contains($r['headers']['content-disposition'] ?? '', 'meu contrato-assinado.pdf')
+        && $api('sign-verify', ['pdf' => new CURLFile($signedFile)])['status'] === 200 && str_contains(noticeLines($signedFile), 'ASSINADO DIGITALMENTE'), $r['status'] . ' ' . json_encode($r['headers']));
+    check('depois de baixar, nada fica', glob($desk . '/*') === [] && $screen(['acao' => 'baixar', 'bilhete' => $ticket])['status'] === 404);
+
+    $r = $screen(['acao' => 'abrir', 'pdf' => new CURLFile($signedFile)]);
+    check('PDF já assinado não abre', $r['status'] === 400 && str_contains($r['body'], 'already_signed'), $r['body']);
+    $r = $screen(['acao' => 'abrir', 'pdf' => new CURLFile($plainEncrypted)]);
+    check('PDF com senha de abertura não abre', $r['status'] >= 400 && $r['status'] < 500 && glob($desk . '/*') === [], $r['body']);
+    $ticket = json_decode($screen(['acao' => 'abrir', 'pdf' => new CURLFile($plain)])['body'], true)['bilhete'] ?? '';
+    touch($desk . '/' . hash('sha256', $ticket), time() - 700);
+    check('bilhete vencido é apagado', $screen(['acao' => 'situacao', 'bilhete' => $ticket])['status'] === 404 && glob($desk . '/*') === []);
+    $ticket = json_decode($screen(['acao' => 'abrir', 'pdf' => new CURLFile($plain)])['body'], true)['bilhete'] ?? '';
+    $screen(['acao' => 'cancelar', 'bilhete' => $ticket]);
+    check('cancelar apaga o PDF', glob($desk . '/*') === []);
+    check('bilhete inventado', $program(str_repeat('a', 64), 'pdf')['status'] === 404 && $screen(['acao' => 'pagina', 'bilhete' => '../x'])['status'] === 404);
+
     echo "Assinatura com a chave fora do servidor\n";
     $fields = ['pdf' => new CURLFile($plain), 'text' => 'Assinado por FULANO DE TAL', 'name' => 'FULANO DE TAL'];
     $r = $api('sign-prepare', $fields);

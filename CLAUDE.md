@@ -51,6 +51,12 @@ escrever, procure a função que já faz.
   `PdfSign`, com o carimbo no lugar escolhido em `PdfSignBox` e a prévia das
   páginas em `PdfPageImage` (`/page-image`). O PDF Tools não vê chave nem PIN. A conferência do PDF assinado
   (`/sign-verify`) também é dele; quem pode assinar é regra do Tiro a Tiro.
+- Assinar PDF avulso na tela: `PdfSignDesk` (`public/assinatura.php`) e
+  `PdfSignTicket`. É a única exceção ao "nada fica gravado": o PDF espera o
+  PIN em memória (`/dev/shm/pdf-tools-bilhetes`), por até 10 minutos, e sai
+  ao baixar o assinado (aprovado em 01/01/2027). O programa do Windows não
+  tem chave da API, só o bilhete. Fonte dele: `deploy/assinatura-a3/`, usada
+  também pelos processos do Tiro a Tiro.
 - Interface: cada ferramenta é descrita na tabela `TOOLS` de `public/js/app.js`.
 
 O nginx serve a API direto desta pasta: uma edição pela metade derruba o
@@ -60,6 +66,7 @@ Tiro a Tiro na hora.
 
 - **Nada fica gravado.** Uploads, arquivos intermediários e o resultado ficam
   em memória (`/dev/shm/pdf-tools`) e são apagados ao fim de cada requisição.
+  Exceção: a assinatura avulsa, descrita em "Organização do código".
   O resultado nunca é salvo no servidor, nem em buffer temporário do nginx
   (`fastcgi_max_temp_file_size 0`). Quem chama a API repassa o PDF ao
   navegador por streaming.

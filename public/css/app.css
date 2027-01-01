@@ -324,3 +324,12 @@ button {
     font: 14px/1.4 monospace;
     resize: vertical;
 }
+
+/* Assinar com o token: escolha do lugar do carimbo */
+.sign-area { margin-top: 20px; }
+.sign-help { color: #666; font-size: 14px; }
+.sign-nav { display: flex; justify-content: center; align-items: center; gap: 12px; margin-bottom: 12px; }
+.sign-sheet { position: relative; max-width: 661px; margin: 0 auto; border: 1px solid #aaa; touch-action: none; user-select: none; cursor: crosshair; }
+.sign-sheet img { display: block; width: 100%; height: auto; }
+.sign-box { position: absolute; display: flex; align-items: center; justify-content: center; overflow: hidden; text-align: center; font-size: 12px; font-weight: bold; color: #6f0818; background: rgba(200, 16, 46, .15); border: 2px dashed #c8102e; cursor: move; }
+.sign-box[hidden] { display: none; }

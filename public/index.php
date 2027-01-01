@@ -101,6 +101,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET') {
                         data-operation="info">
                         Informações
                     </button>
+
+                    <button
+                        type="button"
+                        class="tool-button"
+                        data-operation="sign">
+                        Assinar com meu token
+                    </button>
                 </div>
 
                 <label class="dropzone" id="dropzone">
@@ -267,6 +274,23 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET') {
 
                 <div id="message" class="message"></div>
 
+                <div id="signArea" class="sign-area" hidden>
+                    <p class="sign-help">Clique na página ou arraste o retângulo até onde o carimbo deve ficar.</p>
+                    <div class="sign-nav">
+                        <button type="button" class="secondary" id="signPrevious" aria-label="Página anterior">‹</button>
+                        <span id="signPage"></span>
+                        <button type="button" class="secondary" id="signNext" aria-label="Próxima página">›</button>
+                    </div>
+                    <div class="sign-sheet" id="signSheet">
+                        <img id="signImage" alt="Página do documento" draggable="false">
+                        <div class="sign-box" id="signBox" hidden>Carimbo da assinatura</div>
+                    </div>
+                    <div class="actions">
+                        <button type="button" class="primary" id="signHere" disabled>Assinar aqui</button>
+                        <button type="button" class="primary" id="signDownload" hidden>Baixar PDF assinado</button>
+                    </div>
+                </div>
+
                 <dl id="infoResult" class="info-result" hidden></dl>
 
                 <div id="textResult" class="text-result" hidden>
@@ -277,6 +301,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET') {
             </section>
         </main>
 
+        <script src="js/assinar.js?v=<?= filemtime(__DIR__ . '/js/assinar.js') ?>"></script>
         <script src="js/app.js?v=<?= filemtime(__DIR__ . '/js/app.js') ?>"></script>
 
     </body>

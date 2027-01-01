@@ -53,6 +53,10 @@ fi
 
 systemctl reload nginx
 
+# 3. Assinatura avulsa: apaga da memória os pedidos esquecidos (10 minutos)
+echo '* * * * * www-data [ -d /dev/shm/pdf-tools-bilhetes ] && find /dev/shm/pdf-tools-bilhetes -mindepth 1 -maxdepth 1 -type d -mmin +10 -exec rm -rf {} +' > /etc/cron.d/pdf-tools
+chmod 644 /etc/cron.d/pdf-tools
+
 echo
 echo "Pronto. Pool: $POOL"
 echo "Backup do site anterior: $BACKUP"

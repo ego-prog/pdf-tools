@@ -154,6 +154,14 @@ const TOOLS = {
             clearMessage();
         },
     },
+    sign: {
+        ...ONE_PDF,
+        text: 'Envie um PDF sem senha e sem assinatura. Você escolhe o lugar do carimbo e assina com o token do seu computador.',
+        noPassword: true,
+        button: 'Escolher o lugar do carimbo',
+        progress: 'Abrindo o PDF...',
+        run: file => window.pdfSign.open(file),
+    },
 };
 
 let files = [];
@@ -192,7 +200,7 @@ function setOperation(newOperation) {
     hideResults();
     sizeOptions.hidden = !tool.maxSize;
     updateLevel();
-    singlePasswordOptions.hidden = Boolean(tool.list);
+    singlePasswordOptions.hidden = Boolean(tool.list || tool.noPassword);
 
     fileInput.multiple = Boolean(tool.list);
     fileInput.accept = tool.accepts.map(kind => kind.accept).join(',');
@@ -305,6 +313,7 @@ function hideResults() {
     infoResult.hidden = true;
     textResult.hidden = true;
     textContent.value = '';
+    window.pdfSign.close();
 }
 
 copyText.addEventListener('click', () => {
@@ -728,6 +737,20 @@ async function download(response) {
 
 mergeButton.addEventListener('click', async () => {
     if (files.length < (tool.minFiles ?? 1)) {
+        return;
+    }
+
+    // Ferramenta com passos próprios na tela (assinar).
+    if (tool.run) {
+        mergeButton.disabled = true;
+        showMessage(tool.progress, 'info');
+
+        try {
+            await tool.run(files[0].file);
+        } finally {
+            updateSubmit();
+        }
+
         return;
     }
 
