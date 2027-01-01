@@ -278,20 +278,19 @@ final class PdfSign
     }
 
     /**
-     * Marca à esquerda do carimbo. Só diz ICP-Brasil quando o certificado é dela.
+     * Marca à esquerda do carimbo: ICP-Brasil e a certificadora. Só diz ICP-Brasil quando o
+     * certificado é dela. O tipo (A1, A3) não entra: não muda o valor da assinatura.
      *
      * @param string $about a linha do certificado (certificateLine()), ou vazio
      * @return list<string>
      */
     private static function boxMark(string $about): array
     {
-        $kind = explode(', ', $about)[0];
-
-        if (!str_contains($kind, '(ICP-Brasil)')) {
+        if (!str_contains($about, '(ICP-Brasil)')) {
             return ['Assinatura', 'digital'];
         }
 
-        return preg_match('/\b(A[1-4])\b/', $kind, $match) === 1 ? ['ICP-Brasil', $match[1]] : ['ICP-Brasil'];
+        return preg_match('/, emitido por (.+?), válido até /u', $about, $match) === 1 ? ['ICP-Brasil', $match[1]] : ['ICP-Brasil'];
     }
 
     /** @return list<string> as linhas à direita, como no selo do gov.br */

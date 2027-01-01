@@ -841,8 +841,8 @@ try {
         && preg_match('/Certificado e-CPF A3 \(ICP-Brasil\), emitido por AC TESTE, válido até \d\d\/\d\d\/\d{4}/u', $text) === 1, $r['status'] . ' ' . $text);
     $r = $api('sign-prepare', ['pdf' => new CURLFile($plain), 'name' => 'Fulano de Tal', 'stamp_page' => '1', 'stamp_x' => '0.3', 'stamp_y' => '0.7', 'certificate' => base64_encode((string) file_get_contents("$data/titular.der"))]);
     $text = noticeLines(saveResult($data, $r));
-    check('selo no padrão: marca ICP-Brasil e tipo, quatro linhas, sem certificadora', str_contains($text, 'ICP-Brasil') && str_contains($text, 'A3') && str_contains($text, 'FULANO DE TAL')
-        && preg_match('/Data: \d\d\/\d\d\/\d{4} \d\d:\d\d:\d\d-0300/', $text) === 1 && str_contains($text, 'Verifique em https://validar.iti.gov.br') && !str_contains($text, 'AC TESTE'), $text);
+    check('selo no padrão: ICP-Brasil, certificadora sem o tipo e quatro linhas', str_contains($text, 'ICP-Brasil') && str_contains($text, 'AC TESTE') && !str_contains($text, 'A3') && str_contains($text, 'FULANO DE TAL')
+        && preg_match('/Data: \d\d\/\d\d\/\d{4} \d\d:\d\d:\d\d-0300/', $text) === 1 && str_contains($text, 'Verifique em https://validar.iti.gov.br'), $text);
     $r = $api('sign-prepare', ['pdf' => new CURLFile($plain), 'name' => 'Fulano', 'stamp_page' => '1', 'stamp_x' => '0.3', 'stamp_y' => '0.7']);
     check('sem certificado o selo não diz ICP-Brasil', !str_contains(noticeLines(saveResult($data, $r)), 'ICP-Brasil'));
     exec('cd ' . escapeshellarg($data) . ' && openssl req -x509 -newkey rsa:2048 -nodes -days 2 -subj "/O=Gov-Br/CN=AC Final do Governo Federal do Brasil v1" -keyout gov.key -out gov.pem 2>/dev/null'

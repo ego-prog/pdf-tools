@@ -228,7 +228,7 @@ nunca vê a chave nem o PIN, e não guarda nada entre as duas chamadas.
    | `text` | texto | linha escrita na margem de todas as páginas (até 200) |
    | `name` | texto | nome de quem assina |
    | `certificate` | texto | opcional: o certificado de quem vai assinar (DER em base64). Acrescenta uma segunda linha na margem com o tipo (e-CPF/e-CNPJ, A1 a A4), a autoridade certificadora e a validade |
-   | `stamp_page`, `stamp_x`, `stamp_y` | números | opcionais: selo (200 × 44 pontos, no padrão do gov.br: marca "ICP-Brasil" com o tipo à esquerda; título, nome, data e onde verificar à direita, sem moldura) no lugar escolhido, em vez do texto na margem. Página a partir de 1; `x` e `y` são o canto superior esquerdo, em fração de 0 a 1 da página como ela é vista |
+   | `stamp_page`, `stamp_x`, `stamp_y` | números | opcionais: selo (200 × 44 pontos, no padrão do gov.br: marca "ICP-Brasil" em destaque e a certificadora embaixo, à esquerda, sem o tipo A1/A3; título, nome, data e onde verificar à direita, sem moldura) no lugar escolhido, em vez do texto na margem. Página a partir de 1; `x` e `y` são o canto superior esquerdo, em fração de 0 a 1 da página como ela é vista |
 
    Com o carimbo, as páginas não são reduzidas, o desenho é a aparência do
    próprio campo de assinatura e `text` é

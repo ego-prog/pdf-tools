@@ -6,7 +6,7 @@ declare(strict_types=1);
  * Carimbo retangular da assinatura nova, no lugar que o usuário escolheu: o desenho é a
  * aparência do próprio campo de assinatura, e a página não é reduzida. Segue o selo do
  * gov.br (marca à esquerda, quatro linhas à direita, sem moldura nem fundo), com a marca
- * da ICP-Brasil e o tipo do certificado no lugar do logotipo.
+ * da ICP-Brasil e a certificadora no lugar do logotipo.
  */
 final class PdfSignBox
 {
@@ -26,7 +26,7 @@ final class PdfSignBox
      * $x e $y são o canto superior esquerdo do carimbo, em fração (0 a 1) da largura e
      * da altura da página como ela é vista. O carimbo é puxado para dentro da página.
      *
-     * @param list<string> $mark marca à esquerda (ex.: ["ICP-Brasil", "A3"])
+     * @param list<string> $mark marca à esquerda (ex.: ["ICP-Brasil", "AC OAB G3"])
      * @param list<string> $lines título, nome, data e onde verificar
      * @return array{0: string, 1: array} [referência do form XObject, /Rect]
      */
@@ -99,11 +99,20 @@ final class PdfSignBox
 
         $text = "0 g\n";
 
-        // Marca: uma linha no meio, ou o nome em cima e o tipo, maior, embaixo.
-        foreach ($mark as $index => $line) {
-            $type       = preg_match('/^A[1-4]$/', $line) === 1;
-            [$size, $y] = count($mark) === 1 ? [10.0, 19.0] : ($index === 0 ? [10.0, 25.0] : ($type ? [17.0, 8.0] : [10.0, 11.0]));
-            $text .= $write('/F1', $line, $size, self::MARK / 2, $y, self::MARK - 4, true);
+        // Marca: a primeira linha em destaque; o que vier depois (a certificadora), pequeno e
+        // em até duas linhas, para um nome comprido não ficar ilegível.
+        $top    = array_shift($mark);
+        $detail = [];
+
+        foreach ($mark as $line) {
+            array_push($detail, ...self::wrap($line, 7.0, self::MARK - 4));
+        }
+
+        $y     = $detail === [] ? 19.0 : (count($detail) === 1 ? 24.0 : 27.0);
+        $text .= $write('/F1', $top, 11.0, self::MARK / 2, $y, self::MARK - 4, true);
+
+        foreach ($detail as $index => $line) {
+            $text .= $write('/F0', $line, 7.0, self::MARK / 2, (count($detail) === 1 ? 12.0 : 16.0) - 8 * $index, self::MARK - 4, true);
         }
 
         foreach (array_values($lines) as $index => $line) {
@@ -111,5 +120,32 @@ final class PdfSignBox
         }
 
         return $text;
+    }
+
+    /**
+     * Parte em duas, no espaço que deixa as metades mais parecidas, o que não cabe em $room.
+     *
+     * @return list<string>
+     */
+    private static function wrap(string $line, float $size, float $room): array
+    {
+        $width = static fn (string $text): float => PdfHelvetica::width(PdfHelvetica::encode($text), $size);
+        $words = explode(' ', $line);
+
+        if ($width($line) <= $room || count($words) < 2) {
+            return [$line];
+        }
+
+        $best = [$line];
+
+        for ($i = 1; $i < count($words); $i++) {
+            $halves = [implode(' ', array_slice($words, 0, $i)), implode(' ', array_slice($words, $i))];
+
+            if (max(array_map($width, $halves)) < max(array_map($width, $best))) {
+                $best = $halves;
+            }
+        }
+
+        return $best;
     }
 }
