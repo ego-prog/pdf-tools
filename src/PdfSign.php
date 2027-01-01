@@ -94,6 +94,66 @@ final class PdfSign
         }
     }
 
+    /**
+     * Confere um PDF assinado: exatamente uma assinatura, sobre o arquivo inteiro e íntegra. Não valida a cadeia
+     * do certificado nem decide quem pode assinar: isso é de quem chama.
+     *
+     * @return array{signer: string, issuer_organizations: list<string>} nome sem o CPF (vazio se o certificado
+     *         não trouxer) e as organizações do emissor
+     */
+    public function verify(string $file, string $workspace): array
+    {
+        $pdf  = (string) file_get_contents($file);
+        $fail = static fn (string $message) => throw new PdfToolException('invalid_signature', $message);
+
+        if (preg_match_all('/\/ByteRange\s*\[\s*(\d+)\s+(\d+)\s+(\d+)\s+(\d+)\s*\]/', $pdf, $matches, PREG_SET_ORDER) !== 1) {
+            $fail('O PDF deve ter exatamente uma assinatura.');
+        }
+
+        [, $start, $first, $second, $rest] = array_map('intval', $matches[0]);
+
+        if ($start !== 0 || $second <= $first || $second + $rest !== strlen($pdf)) {
+            $fail('A assinatura não cobre o arquivo inteiro.');
+        }
+
+        if (!preg_match('/^<([0-9a-fA-F]+)>$/', substr($pdf, $first, $second - $first), $hex) || strlen($hex[1]) % 2 !== 0) {
+            $fail('A assinatura está ilegível.');
+        }
+
+        $cms = (string) hex2bin($hex[1]);
+
+        // Corta o enchimento de zeros depois da estrutura: o tamanho vem no começo dela.
+        if (strlen($cms) > 4 && $cms[0] === "\x30" && (ord($cms[1]) & 0x80) !== 0 && ($n = ord($cms[1]) & 0x7F) >= 1 && $n <= 3) {
+            $cms = substr($cms, 0, 2 + $n + (int) hexdec(bin2hex(substr($cms, 2, $n))));
+        }
+
+        $data        = $workspace . '/assinado.bin';
+        $signature   = $workspace . '/assinatura.der';
+        $certificate = $workspace . '/signatario.pem';
+        file_put_contents($data, substr($pdf, 0, $first) . substr($pdf, $second));
+        file_put_contents($signature, $cms);
+
+        $valid = openssl_cms_verify($data, OPENSSL_CMS_DETACHED | OPENSSL_CMS_BINARY | OPENSSL_CMS_NOVERIFY,
+            $certificate, [], null, null, null, $signature, OPENSSL_ENCODING_DER);
+
+        while (openssl_error_string() !== false) {
+            // Descarta erros acumulados do OpenSSL.
+        }
+
+        if ($valid !== true) {
+            $fail('A assinatura não confere com o conteúdo.');
+        }
+
+        $parsed = openssl_x509_parse((string) file_get_contents($certificate)) ?: [];
+        $name   = $parsed['subject']['CN'] ?? '';
+        $name   = is_array($name) ? (string) end($name) : (string) $name;
+
+        return [
+            'signer'               => trim(explode(':', $name)[0]),
+            'issuer_organizations' => array_values(array_map('strval', (array) ($parsed['issuer']['O'] ?? []))),
+        ];
+    }
+
     /** Reduz o conteúdo da página para a esquerda e escreve o texto na margem que sobra. */
     private function stamp(PdfObjects $objects, array $page, string $text, string $fontRef): void
     {

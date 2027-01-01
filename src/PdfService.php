@@ -237,6 +237,12 @@ final class PdfService
         return new PdfResult($outputFile);
     }
 
+    /** Confere um PDF já assinado, sem alterar nada. */
+    public function signVerify(string $workspace, array $file): array
+    {
+        return (new PdfSign($this->process))->verify($this->upload->save($file, $workspace, 'entrada'), $workspace);
+    }
+
     public function rotate(
         string $workspace,
         array $file,

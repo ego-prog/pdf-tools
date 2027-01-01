@@ -48,7 +48,8 @@ escrever, procure a função que já faz.
 - Assinatura: `PdfSignatureNotice` coordena `PdfSignatureReader`,
   `PdfSignatureRemoval`, `PdfSignatureStamp` e `PdfCertificate`.
 - Assinar com a chave fora do servidor (`/sign-prepare`, `/sign-finish`):
-  `PdfSign`. O PDF Tools não vê chave nem PIN.
+  `PdfSign`. O PDF Tools não vê chave nem PIN. A conferência do PDF assinado
+  (`/sign-verify`) também é dele; quem pode assinar é regra do Tiro a Tiro.
 - Interface: cada ferramenta é descrita na tabela `TOOLS` de `public/js/app.js`.
 
 O nginx serve a API direto desta pasta: uma edição pela metade derruba o

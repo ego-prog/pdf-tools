@@ -226,6 +226,26 @@ nunca vê a chave nem o PIN, e não guarda nada entre as duas chamadas.
 
 Erros: `400 already_signed`, `400 invalid_request`, `400 invalid_signature`.
 
+### `POST /sign-verify`
+
+Confere um PDF assinado fora daqui ou devolvido pelo `/sign-finish`, sem
+alterar nada: exatamente uma assinatura, sobre o arquivo inteiro e íntegra.
+
+| Campo | Tipo | |
+|---|---|---|
+| `pdf` | arquivo | o PDF assinado |
+
+```json
+{"signer": "FULANO DE TAL", "issuer_organizations": ["ICP-Brasil"]}
+```
+
+`signer` é o nome do certificado, sem o CPF. **Não valida a cadeia até a
+raiz**: `issuer_organizations` é o que o certificado declara, e exigir que seja
+da ICP-Brasil, ou outra regra, é de quem chama. A prova completa é no
+validar.iti.gov.br.
+
+Erro: `400 invalid_signature`, com o motivo em `message`.
+
 ### `POST /split`
 
 Separa páginas: devolve **um** PDF só com as pedidas. Para separar vários

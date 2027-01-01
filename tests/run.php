@@ -742,6 +742,21 @@ try {
     check('sign-finish entrega assinatura válida sobre o documento todo', $r['status'] === 200 && str_contains($report, 'Signature is Valid')
         && str_contains($report, 'Total document signed'), $r['status'] . ' ' . substr($report, 0, 300));
 
+    $r = $api('sign-verify', ['pdf' => new CURLFile($signed)]);
+    $check = json_decode($r['body'], true);
+    check('sign-verify confere e diz quem assinou', $r['status'] === 200 && ($check['signer'] ?? '') === 'FULANO DE TAL'
+        && ($check['issuer_organizations'] ?? null) === [], $r['status'] . ' ' . substr($r['body'], 0, 200));
+
+    $tampered    = (string) file_get_contents($signed);
+    $tampered[5] = '9';
+    file_put_contents("$data/alterado.pdf", $tampered);
+    file_put_contents("$data/acrescido.pdf", file_get_contents($signed) . 'x');
+
+    foreach (['alterado' => "$data/alterado.pdf", 'acrescido' => "$data/acrescido.pdf", 'sem assinatura' => $plain] as $case => $file) {
+        $r = $api('sign-verify', ['pdf' => new CURLFile($file)]);
+        check("sign-verify recusa PDF $case", $r['status'] === 400 && ($r['error']['error'] ?? '') === 'invalid_signature', $r['body']);
+    }
+
     $r = $api('sign-finish', ['pdf' => new CURLFile($signed), 'signature' => $signature]);
     check('sign-finish recusa PDF já assinado', $r['status'] === 400 && ($r['error']['error'] ?? '') === 'invalid_request', $r['body']);
     $r = $api('sign-finish', ['pdf' => new CURLFile($prepared), 'signature' => base64_encode('lixo')]);

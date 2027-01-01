@@ -17,6 +17,7 @@ declare(strict_types=1);
  * POST /api/v1/info
  * POST /api/v1/sign-prepare
  * POST /api/v1/sign-finish
+ * POST /api/v1/sign-verify
  * GET  /api/v1/health
  *
  * Documentação: docs/API.md

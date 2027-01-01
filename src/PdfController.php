@@ -101,6 +101,10 @@ final class PdfController
                 PdfRequest::singleUpload('pdf'),
                 PdfRequest::string('signature')
             ),
+            'sign_verify' => static fn (PdfService $service, string $workspace) => $service->signVerify(
+                $workspace,
+                PdfRequest::singleUpload('pdf')
+            ),
             'rotate' => static fn (PdfService $service, string $workspace) => $service->rotate(
                 $workspace,
                 PdfRequest::singleUpload('pdf'),
