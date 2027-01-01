@@ -35,7 +35,8 @@ final class PdfSign
         // Anotações viram conteúdo da página: senão ficariam fora do lugar depois da redução.
         // Formulário preenchido sem aparência (NeedAppearances) precisa ganhá-la antes, ou o valor se perde.
         $flatFile = $workspace . '/plano.pdf';
-        $this->process->runQpdf([$inputFile, '--generate-appearances', '--flatten-annotations=all', '--decrypt', $flatFile], $workspace, allowWarnings: true);
+        $formFile = $this->withFormEncoding($inputFile, $workspace);
+        $this->process->runQpdf([$formFile, '--generate-appearances', '--flatten-annotations=all', '--decrypt', $flatFile], $workspace, allowWarnings: true);
 
         [$objects, $pages] = PdfPages::read($this->process, $flatFile, $workspace . '/plano.json');
 
@@ -152,6 +153,53 @@ final class PdfSign
             'signer'               => trim(explode(':', $name)[0]),
             'issuer_organizations' => array_values(array_map('strval', (array) ($parsed['issuer']['O'] ?? []))),
         ];
+    }
+
+    /**
+     * O qpdf troca por "?" os acentos do valor quando a fonte do formulário não declara a codificação. Nesse caso,
+     * devolve uma cópia em que o formulário usa a mesma fonte com WinAnsi; senão, o próprio arquivo. A fonte
+     * original não muda, porque as páginas podem usá-la; fontes embutidas e de símbolos ficam como estão.
+     */
+    private function withFormEncoding(string $inputFile, string $workspace): string
+    {
+        [$objects] = PdfPages::read($this->process, $inputFile, $workspace . '/formulario.json');
+
+        $rootRef = $objects->trailer()->{'/Root'};
+        $form    = $objects->dictionaryCopy($objects->resolve($rootRef)->{'/AcroForm'} ?? null);
+        $dr      = $objects->dictionaryCopy($form->{'/DR'} ?? null);
+        $fonts   = $objects->dictionaryCopy($dr->{'/Font'} ?? null);
+        $changed = false;
+
+        foreach ((array) $fonts as $key => $value) {
+            $font = $objects->dictionaryCopy($value);
+
+            if (
+                !in_array($font->{'/Subtype'} ?? null, ['/Type1', '/TrueType'], true)
+                || property_exists($font, '/Encoding')
+                || in_array($font->{'/BaseFont'} ?? null, ['/Symbol', '/ZapfDingbats'], true)
+                || array_intersect(['/FontFile', '/FontFile2', '/FontFile3'], array_keys((array) $objects->resolve($font->{'/FontDescriptor'} ?? null))) !== []
+            ) {
+                continue;
+            }
+
+            $font->{'/Encoding'} = '/WinAnsiEncoding';
+            $fonts->{$key}       = $objects->add($font);
+            $changed             = true;
+        }
+
+        if (!$changed) {
+            return $inputFile;
+        }
+
+        $dr->{'/Font'}  = $fonts;
+        $form->{'/DR'}  = $dr;
+        $objects->resolve($rootRef)->{'/AcroForm'} = $form;
+        $objects->touch($rootRef);
+
+        $outputFile = $workspace . '/formulario.pdf';
+        PdfPages::write($this->process, $objects, $inputFile, $outputFile);
+
+        return $outputFile;
     }
 
     /** Reduz o conteúdo da página para a esquerda e escreve o texto na margem que sobra. */
