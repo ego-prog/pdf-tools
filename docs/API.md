@@ -197,6 +197,35 @@ Página fora do documento, intervalo invertido ou formato inválido dão
 `400 invalid_pages`. Quando a página está fora, a resposta traz também
 `pages`, o total de páginas do PDF.
 
+### `POST /sign-prepare` e `POST /sign-finish`
+
+Assinatura digital com a chave **fora** do servidor (token A3): o PDF Tools
+nunca vê a chave nem o PIN, e não guarda nada entre as duas chamadas.
+
+1. `/sign-prepare` devolve o PDF pronto para assinar: páginas reduzidas, sem
+   mudar o tamanho da folha, o `text` deitado na margem direita e o espaço da
+   assinatura reservado.
+
+   | Campo | Tipo | |
+   |---|---|---|
+   | `pdf` | arquivo | sem senha para abrir e sem assinatura |
+   | `text` | texto | linha escrita na margem de todas as páginas (até 200) |
+   | `name` | texto | nome de quem assina |
+
+2. Quem chama obtém a assinatura: CMS destacado (PAdES, SHA-256) sobre o
+   arquivo nos intervalos do `/ByteRange`, com até 32768 bytes.
+
+3. `/sign-finish` encaixa e devolve o PDF assinado, depois de conferir com o
+   `pdfsig` que a assinatura é válida e cobre o documento inteiro. Não valida a
+   cadeia do certificado.
+
+   | Campo | Tipo | |
+   |---|---|---|
+   | `pdf` | arquivo | o devolvido pelo `/sign-prepare`, sem alteração |
+   | `signature` | texto | o CMS em base64 |
+
+Erros: `400 already_signed`, `400 invalid_request`, `400 invalid_signature`.
+
 ### `POST /split`
 
 Separa páginas: devolve **um** PDF só com as pedidas. Para separar vários

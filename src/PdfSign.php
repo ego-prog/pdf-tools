@@ -1,0 +1,212 @@
+<?php
+
+declare(strict_types=1);
+
+/**
+ * Assinatura digital com a chave fora do servidor (token A3), em duas etapas:
+ *
+ *  1. prepare(): reduz cada página, sem mudar o tamanho da folha, escreve o texto
+ *     do chamador deitado na margem direita e reserva o espaço da assinatura;
+ *  2. finish(): encaixa no espaço reservado a assinatura (CMS destacado) que o
+ *     chamador obteve sobre o intervalo do /ByteRange, e confere com o pdfsig.
+ *
+ * O PDF Tools nunca vê a chave nem o PIN, e não guarda nada entre as etapas.
+ */
+final class PdfSign
+{
+    /** Espaço reservado para a assinatura, em bytes (certificado ICP-Brasil com a cadeia cabe com folga). */
+    public const RESERVED = 32768;
+
+    /** Pontos reservados à direita de cada página para o texto (a A4 tem 595 de largura). */
+    private const MARGIN = 30.0;
+    private const FONT = '/PdfToolsAssina';
+
+    public function __construct(
+        private readonly PdfProcess $process,
+        private readonly string $pdfsig = '/usr/bin/pdfsig'
+    ) {}
+
+    public function prepare(string $inputFile, string $outputFile, string $workspace, string $text, string $name): void
+    {
+        if (PdfSignatureNotice::isSigned($inputFile)) {
+            throw new PdfToolException('already_signed', 'O PDF já tem assinatura, e reduzir as páginas a invalidaria.');
+        }
+
+        // Anotações viram conteúdo da página: senão ficariam fora do lugar depois da redução.
+        $flatFile = $workspace . '/plano.pdf';
+        $this->process->runQpdf([$inputFile, '--flatten-annotations=all', '--decrypt', $flatFile], $workspace, allowWarnings: true);
+
+        [$objects, $pages] = PdfPages::read($this->process, $flatFile, $workspace . '/plano.json');
+
+        if ($pages === []) {
+            throw new PdfToolException('invalid_pdf', 'O PDF não tem páginas.');
+        }
+
+        $fontRef = $objects->add((object) [
+            '/Type'     => '/Font',
+            '/Subtype'  => '/Type1',
+            '/BaseFont' => '/Helvetica',
+            '/Encoding' => '/WinAnsiEncoding',
+        ]);
+        $encoded = PdfHelvetica::encode(self::line($text));
+
+        foreach ($pages as $page) {
+            $this->stamp($objects, $page, $encoded, $fontRef);
+        }
+
+        $this->addSignatureField($objects, $pages[0]['ref'], self::line($name));
+
+        $updatedFile = $workspace . '/com-campo.pdf';
+        PdfPages::write($this->process, $objects, $flatFile, $updatedFile);
+
+        // Sem fluxos de objetos: o dicionário da assinatura precisa ficar em texto no arquivo.
+        $this->process->runQpdf([$updatedFile, '--object-streams=disable', $outputFile], $workspace, allowWarnings: true);
+        PdfFile::assertCreated($outputFile, 'O PDF para assinar não foi criado.');
+
+        $this->writeByteRange($outputFile);
+    }
+
+    public function finish(string $preparedFile, string $outputFile, string $signature): void
+    {
+        $pdf   = (string) file_get_contents($preparedFile);
+        $start = self::placeholder($pdf);
+
+        if ($start === null) {
+            throw new PdfToolException('invalid_request', 'O PDF não foi preparado para assinar, ou já está assinado.');
+        }
+
+        if ($signature === '' || $signature[0] !== "\x30" || strlen($signature) > self::RESERVED) {
+            throw new PdfToolException('invalid_signature', 'A assinatura enviada não é válida ou é grande demais.');
+        }
+
+        $hex = str_pad(bin2hex($signature), 2 * self::RESERVED, '0');
+        file_put_contents($outputFile, substr_replace($pdf, $hex, $start + 1, 2 * self::RESERVED));
+
+        try {
+            $report = $this->process->run([$this->pdfsig, $outputFile]);
+        } catch (PdfProcessException) {
+            $report = '';
+        }
+
+        if (!str_contains($report, 'Signature is Valid') || !str_contains($report, 'Total document signed')) {
+            throw new PdfToolException('invalid_signature', 'A assinatura não confere com o arquivo preparado.');
+        }
+    }
+
+    /** Reduz o conteúdo da página para a esquerda e escreve o texto na margem que sobra. */
+    private function stamp(PdfObjects $objects, array $page, string $text, string $fontRef): void
+    {
+        $box    = $page['cropBox'] ?? $page['mediaBox'];
+        $rotate = (($page['rotate'] % 360) + 360) % 360;
+        [$x0, $y0, $x1, $y1] = $box;
+        [$width, $height]    = PdfPages::visibleSize($page);
+
+        // Coordenadas "de leitura" (origem embaixo à esquerda de quem lê) para as da página, e a volta.
+        [$toPage, $toReading] = match ($rotate) {
+            90      => [[0, 1, -1, 0, $x1, $y0], [0, -1, 1, 0, -$y0, $x1]],
+            180     => [[-1, 0, 0, -1, $x1, $y1], [-1, 0, 0, -1, $x1, $y1]],
+            270     => [[0, -1, 1, 0, $x0, $y1], [0, 1, -1, 0, $y1, -$x0]],
+            default => [[1, 0, 0, 1, $x0, $y0], [1, 0, 0, 1, -$x0, -$y0]],
+        };
+        $scale  = ($width - self::MARGIN) / $width;
+        $shrink = [$scale, 0, 0, $scale, 0, $height * (1 - $scale) / 2];
+        $n      = static fn (float $v): string => PdfSyntax::number($v);
+        $cm     = static fn (array $m): string => PdfSyntax::matrix($m) . " cm\n";
+
+        $before = "q\n" . $cm($toPage) . $cm($shrink) . $cm($toReading)
+            . $n($x0) . ' ' . $n($y0) . ' ' . $n($x1 - $x0) . ' ' . $n($y1 - $y0) . " re W n\n";
+
+        $size = 8.0;
+
+        while ($size > 4 && PdfHelvetica::width($text, $size) > $height - 40) {
+            $size -= 0.5;
+        }
+
+        $line   = $width - self::MARGIN + 4;
+        $baseX  = $width - 11;
+        $startY = max(20.0, ($height - PdfHelvetica::width($text, $size)) / 2);
+
+        $after = "\nQ\nq\n" . $cm($toPage)
+            . '0 G 0.5 w ' . $n($line) . ' 20 m ' . $n($line) . ' ' . $n($height - 20) . " l S\n"
+            . "0 g\nBT " . self::FONT . ' ' . $n($size) . " Tf\n"
+            . '0 1 -1 0 ' . $n($baseX) . ' ' . $n($startY) . ' Tm ' . PdfHelvetica::literal($text) . " Tj\nET\nQ\n";
+
+        $dict = $objects->resolve($page['ref']);
+        $objects->wrapContent($dict, $before, $after);
+
+        $resources = $objects->dictionaryCopy($page['resources']);
+        $fonts     = $objects->dictionaryCopy($resources->{'/Font'} ?? null);
+
+        $fonts->{self::FONT}  = $fontRef;
+        $resources->{'/Font'} = $fonts;
+        $dict->{'/Resources'} = $resources;
+        unset($dict->{'/Annots'});
+        $objects->touch($page['ref']);
+    }
+
+    /** Campo de assinatura invisível na primeira página, com o espaço reservado. */
+    private function addSignatureField(PdfObjects $objects, string $pageRef, string $name): void
+    {
+        $now       = new DateTimeImmutable('now', new DateTimeZone('America/Sao_Paulo'));
+        $signature = $objects->add((object) [
+            '/Type'      => '/Sig',
+            '/Filter'    => '/Adobe.PPKLite',
+            '/SubFilter' => '/ETSI.CAdES.detached',
+            '/ByteRange' => [0, 1000000000, 1000000000, 1000000000],
+            '/Contents'  => 'b:' . str_repeat('00', self::RESERVED),
+            '/M'         => 'u:D:' . $now->format('YmdHis') . str_replace(':', "'", $now->format('P')) . "'",
+            '/Name'      => 'u:' . $name,
+        ]);
+        $widget = $objects->add((object) [
+            '/Type'    => '/Annot',
+            '/Subtype' => '/Widget',
+            '/FT'      => '/Sig',
+            '/T'       => 'u:Assinatura' . $now->format('YmdHis'),
+            '/F'       => 132,
+            '/Rect'    => [0, 0, 0, 0],
+            '/P'       => $pageRef,
+            '/V'       => $signature,
+        ]);
+
+        $page = $objects->resolve($pageRef);
+        $page->{'/Annots'} = [$widget];
+        $objects->touch($pageRef);
+
+        $rootRef = $objects->trailer()->{'/Root'};
+        $root    = $objects->resolve($rootRef);
+        $root->{'/AcroForm'} = (object) ['/Fields' => [$widget], '/SigFlags' => 3];
+        $objects->touch($rootRef);
+    }
+
+    /** Posição do "<" do espaço reservado (só zeros), ou null. */
+    private static function placeholder(string $pdf): ?int
+    {
+        $start = strpos($pdf, '<' . str_repeat('0', 2 * self::RESERVED) . '>');
+
+        return $start === false ? null : $start;
+    }
+
+    /** Escreve o intervalo assinado: o arquivo inteiro menos o espaço da assinatura. */
+    private function writeByteRange(string $file): void
+    {
+        $pdf     = (string) file_get_contents($file);
+        $start   = self::placeholder($pdf);
+        $pattern = '/\/ByteRange\s*\[\s*0\s+1000000000\s+1000000000\s+1000000000\s*\]/';
+
+        if ($start === null || !preg_match($pattern, $pdf, $match, PREG_OFFSET_CAPTURE)) {
+            throw new RuntimeException('Não encontrei o espaço da assinatura no PDF preparado.');
+        }
+
+        $end   = $start + 2 * self::RESERVED + 2;
+        $range = sprintf('/ByteRange [0 %d %d %d', $start, $end, strlen($pdf) - $end);
+        $range = str_pad($range, strlen($match[0][0]) - 1) . ']';
+
+        file_put_contents($file, substr_replace($pdf, $range, $match[0][1], strlen($match[0][0])));
+    }
+
+    /** Texto numa linha só, sem controles, com até 200 caracteres. */
+    private static function line(string $text): string
+    {
+        return trim(mb_substr(preg_replace('/[\x00-\x1F\x7F]+/', ' ', $text) ?? '', 0, 200));
+    }
+}

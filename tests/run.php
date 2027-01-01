@@ -721,6 +721,34 @@ try {
     $r = $api('merge', ['pdf[0]' => new CURLFile($plain), 'pdf[1]' => new CURLFile($ownerOnly), 'password[1]' => 'qualquer']);
     check('merge ignora senha de PDF que abre sem ela', $r['status'] === 200, $r['status'] . ' ' . substr($r['body'], 0, 200));
 
+    echo "Assinatura com a chave fora do servidor\n";
+    $fields = ['pdf' => new CURLFile($plain), 'text' => 'Assinado por FULANO DE TAL', 'name' => 'FULANO DE TAL'];
+    $r = $api('sign-prepare', $fields);
+    $prepared = saveResult($data, $r);
+    $bytes = (string) file_get_contents($prepared);
+    check('sign-prepare escreve a margem e reserva o espaço', $r['status'] === 200 && str_contains(pdfText($prepared), 'FULANO')
+        && preg_match('/\/ByteRange \[0 (\d+) (\d+) (\d+)/', $bytes, $m) === 1 && (int) $m[2] + (int) $m[3] === strlen($bytes), $r['status'] . ' ' . substr($r['body'], 0, 200));
+
+    file_put_contents("$data/assinar.bin", substr($bytes, 0, (int) $m[1]) . substr($bytes, (int) $m[2]));
+    exec('openssl req -x509 -newkey rsa:2048 -nodes -days 2 -subj "/CN=FULANO DE TAL" -keyout ' . escapeshellarg("$data/chave.pem") . ' -out ' . escapeshellarg("$data/cert.pem") . ' 2>/dev/null');
+    exec('openssl cms -sign -binary -cades -md sha256 -outform DER -signer ' . escapeshellarg("$data/cert.pem") . ' -inkey ' . escapeshellarg("$data/chave.pem")
+        . ' -in ' . escapeshellarg("$data/assinar.bin") . ' -out ' . escapeshellarg("$data/assinatura.der"));
+    $signature = base64_encode((string) file_get_contents("$data/assinatura.der"));
+
+    $r = $api('sign-finish', ['pdf' => new CURLFile($prepared), 'signature' => $signature]);
+    $signed = saveResult($data, $r);
+    exec('pdfsig ' . escapeshellarg($signed) . ' 2>&1', $report);
+    $report = implode("\n", $report);
+    check('sign-finish entrega assinatura válida sobre o documento todo', $r['status'] === 200 && str_contains($report, 'Signature is Valid')
+        && str_contains($report, 'Total document signed'), $r['status'] . ' ' . substr($report, 0, 300));
+
+    $r = $api('sign-finish', ['pdf' => new CURLFile($signed), 'signature' => $signature]);
+    check('sign-finish recusa PDF já assinado', $r['status'] === 400 && ($r['error']['error'] ?? '') === 'invalid_request', $r['body']);
+    $r = $api('sign-finish', ['pdf' => new CURLFile($prepared), 'signature' => base64_encode('lixo')]);
+    check('sign-finish recusa assinatura ilegível', $r['status'] === 400 && ($r['error']['error'] ?? '') === 'invalid_signature', $r['body']);
+    $r = $api('sign-prepare', ['pdf' => new CURLFile($signed), 'text' => 'x', 'name' => 'x']);
+    check('sign-prepare recusa PDF já assinado', $r['status'] === 400 && ($r['error']['error'] ?? '') === 'already_signed', $r['body']);
+
     echo "Reconhecimento de texto\n";
     $sentence = 'Comprovante de residencia na Rua das Laranjeiras 45';
     $page     = $fixtures->pdf('pagina-texto', [['text' => $sentence]]);

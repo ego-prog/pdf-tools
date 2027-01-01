@@ -47,6 +47,8 @@ escrever, procure a função que já faz.
 - `PdfPages`: objetos e páginas de um PDF, com o tamanho visível.
 - Assinatura: `PdfSignatureNotice` coordena `PdfSignatureReader`,
   `PdfSignatureRemoval`, `PdfSignatureStamp` e `PdfCertificate`.
+- Assinar com a chave fora do servidor (`/sign-prepare`, `/sign-finish`):
+  `PdfSign`. O PDF Tools não vê chave nem PIN.
 - Interface: cada ferramenta é descrita na tabela `TOOLS` de `public/js/app.js`.
 
 O nginx serve a API direto desta pasta: uma edição pela metade derruba o

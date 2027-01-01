@@ -90,6 +90,17 @@ final class PdfController
                 PdfRequest::singleUpload('pdf'),
                 PdfRequest::string('password')
             ),
+            'sign_prepare' => static fn (PdfService $service, string $workspace) => $service->signPrepare(
+                $workspace,
+                PdfRequest::singleUpload('pdf'),
+                PdfRequest::string('text'),
+                PdfRequest::string('name')
+            ),
+            'sign_finish' => static fn (PdfService $service, string $workspace) => $service->signFinish(
+                $workspace,
+                PdfRequest::singleUpload('pdf'),
+                PdfRequest::string('signature')
+            ),
             'rotate' => static fn (PdfService $service, string $workspace) => $service->rotate(
                 $workspace,
                 PdfRequest::singleUpload('pdf'),

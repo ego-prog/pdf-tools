@@ -207,6 +207,36 @@ final class PdfService
      * recebe o aviso (depois de girar, para a faixa ficar embaixo) e
      * sai sem senha, como nas demais operações.
      */
+    /**
+     * Primeira etapa da assinatura com a chave fora do servidor (PdfSign):
+     * o texto na margem e o espaço da assinatura.
+     */
+    public function signPrepare(string $workspace, array $file, string $text, string $name): PdfResult
+    {
+        if (trim($text) === '' || trim($name) === '') {
+            throw new PdfToolException('invalid_request', 'Informe o texto da margem e o nome de quem assina.');
+        }
+
+        $inputFile  = $this->upload->save($file, $workspace, 'entrada');
+        $outputFile = $workspace . '/para-assinar.pdf';
+
+        $this->requireOpeningPassword($inputFile, '');
+        $this->translating([$inputFile], fn () => (new PdfSign($this->process))->prepare($inputFile, $outputFile, $workspace, $text, $name));
+
+        return new PdfResult($outputFile);
+    }
+
+    /** Segunda etapa: encaixa a assinatura (CMS em base64) no PDF preparado e confere. */
+    public function signFinish(string $workspace, array $file, string $signature): PdfResult
+    {
+        $inputFile  = $this->upload->save($file, $workspace, 'entrada');
+        $outputFile = $workspace . '/assinado.pdf';
+
+        (new PdfSign($this->process))->finish($inputFile, $outputFile, (string) base64_decode($signature, true));
+
+        return new PdfResult($outputFile);
+    }
+
     public function rotate(
         string $workspace,
         array $file,
