@@ -29,7 +29,7 @@
         let response;
 
         try {
-            response = await fetch('assinatura.php', { method: 'POST', body: data });
+            response = await fetch('assinatura', { method: 'POST', body: data });
         } catch (error) {
             throw new Error(NO_SERVER);
         }

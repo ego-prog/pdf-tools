@@ -415,7 +415,7 @@ as posições dos arquivos com problema (base 0, na ordem de `pdf[]` ou
 - Imagens até 200 megapixels; PNG com transparência ou entrelaçado, até 40 megapixels.
 - Senhas não podem conter quebras de linha.
 
-## Assinar PDF avulso (`/assinatura.php`, sem chave)
+## Assinar PDF avulso (`/assinatura`, sem chave)
 
 Não faz parte da API v1: atende a tela do PDF Tools e o programa de assinatura
 do computador. O PDF espera em memória por até 10 minutos, identificado por um

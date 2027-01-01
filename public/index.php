@@ -14,6 +14,13 @@ if (str_starts_with($requestPath, '/api/')) {
     exit;
 }
 
+// Assinar PDF avulso: a tela e o programa do computador. Sem ".php" no endereço, porque o
+// site do Tiro a Tiro atenderia ele mesmo, antes do proxy /pdf-tools/.
+if ($requestPath === '/assinatura') {
+    PdfSignDesk::handle();
+    exit;
+}
+
 /* ============================================================
  * GET — renderiza a interface
  * ============================================================ */

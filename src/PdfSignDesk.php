@@ -3,7 +3,7 @@
 declare(strict_types=1);
 
 /**
- * Assinar um PDF avulso com o token (public/assinatura.php). A tela abre o pedido,
+ * Assinar um PDF avulso com o token (rota /assinatura). A tela abre o pedido,
  * mostra as páginas e guarda o lugar do carimbo; o programa do computador
  * (deploy/assinatura-a3/assinar.py), com o bilhete no cabeçalho X-Assinatura-Token,
  * busca o PDF, pede o preparado e devolve a assinatura. O programa não tem chave da

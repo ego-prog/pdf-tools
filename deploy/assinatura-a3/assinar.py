@@ -4,7 +4,7 @@ Mantido no PDF Tools: atende os pedidos dos processos do Tiro a Tiro e os de PDF
 
   assinar.py --instalar          registra o link tiroassinar: usado pelo botão "Assinar com meu token" do Tiro a Tiro
   assinar.py tiroassinar://...   janela do pedido: busca o PDF, assina e devolve a quem pediu (api/assinatura.php do Tiro a Tiro
-                                 ou, em tiroassinar://avulso/..., assinatura.php do PDF Tools)
+                                 ou, em tiroassinar://avulso/..., /pdf-tools/assinatura)
   assinar.py                     assina PDFs escolhidos no computador (os originais não são alterados)
 
 Empacotado em .exe (PyInstaller, docs/estudos/assinatura-a3.md), o computador não precisa de Python: abrir o .exe instala.
@@ -45,7 +45,7 @@ from reportlab.pdfgen import canvas
 SAFESIGN = r"C:\Windows\System32\aetpkss1.dll"
 # Fixo de propósito: o link só traz o código do pedido, para nenhuma outra página apontar o programa para outro servidor.
 SERVIDOR = "{esquema}://tiroserver.local/api/assinatura.php"
-SERVIDOR_AVULSO = "{esquema}://tiroserver.local/pdf-tools/assinatura.php"
+SERVIDOR_AVULSO = "{esquema}://tiroserver.local/pdf-tools/assinatura"
 # Certificado (público) da autoridade própria do tiroserver: o programa confia nele sem depender do Windows.
 # Se o HTTPS do servidor for recriado (deploy/https_local.sh), trocar aqui e copiar o programa de novo.
 CA_TIROSERVER = """-----BEGIN CERTIFICATE-----

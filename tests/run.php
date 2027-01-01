@@ -739,10 +739,10 @@ try {
     check('merge ignora senha de PDF que abre sem ela', $r['status'] === 200, $r['status'] . ' ' . substr($r['body'], 0, 200));
 
     echo "Assinar PDF avulso (bilhete)\n";
-    $screen = static fn (array $fields) => post($port, $fields, '/assinatura.php');
+    $screen = static fn (array $fields) => post($port, $fields, '/assinatura');
     // O programa do computador: sem chave, só o bilhete no cabeçalho.
     $program = static function (string $token, string $action, ?string $body = null) use ($port): array {
-        $ch = curl_init("http://127.0.0.1:{$port}/assinatura.php?acao={$action}");
+        $ch = curl_init("http://127.0.0.1:{$port}/assinatura?acao={$action}");
         curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_HTTPHEADER => ["X-Assinatura-Token: {$token}", 'Content-Type: application/octet-stream']]
             + ($body === null ? [] : [CURLOPT_POSTFIELDS => $body]));
         $answer = (string) curl_exec($ch);
