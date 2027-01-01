@@ -87,10 +87,10 @@ final class PdfSignatureStamp
     }
 
     /**
-     * "Assinado digitalmente no original em 12/03/2026 por Fulano de Tal
-     * (CPF 123.456.789-01)."
+     * "Assinado digitalmente no original em 12/03/2026 às 10:15 por Fulano de Tal
+     * (CPF 123.456.789-01), certificado e-CPF A3 (ICP-Brasil), ..."
      *
-     * @param array{name: string, document: string, date: string} $signature
+     * @param array{name: string, document: string, date: string, time: string, certificate: string} $signature
      */
     private static function boxText(array $signature): string
     {
@@ -103,7 +103,7 @@ final class PdfSignatureStamp
      * Uma assinatura: o mesmo texto da caixa. Várias:
      * "Assinado digitalmente no original: em 12/03/2026 por A (CPF ...); em 13/03/2026 por B."
      *
-     * @param list<array{name: string, document: string, date: string}> $signatures
+     * @param list<array{name: string, document: string, date: string, time: string, certificate: string}> $signatures
      */
     private static function marginText(array $signatures): string
     {
@@ -120,10 +120,10 @@ final class PdfSignatureStamp
     }
 
     /**
-     * "em 12/03/2026 por Fulano de Tal (CPF 123.456.789-01)"; partes
+     * "em 12/03/2026 às 10:15 por Fulano de Tal (CPF 123.456.789-01), certificado ..."; partes
      * ausentes são omitidas.
      *
-     * @param array{name: string, document: string, date: string} $signature
+     * @param array{name: string, document: string, date: string, time: string, certificate: string} $signature
      */
     private static function describe(array $signature): string
     {
@@ -132,10 +132,13 @@ final class PdfSignatureStamp
             default                                                    => $signature['name'] . $signature['document'],
         };
 
-        return trim(
+        $description = trim(
             ($signature['date'] !== '' ? 'em ' . $signature['date'] : '')
+            . ($signature['time'] !== '' ? ' às ' . $signature['time'] : '')
             . ($holder !== '' ? ' por ' . $holder : '')
         );
+
+        return implode(', ', array_filter([$description, $signature['certificate']]));
     }
 
     /**

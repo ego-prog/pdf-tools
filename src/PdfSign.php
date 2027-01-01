@@ -6,7 +6,8 @@ declare(strict_types=1);
  * Assinatura digital com a chave fora do servidor (token A3), em duas etapas:
  *
  *  1. prepare(): reduz cada página, sem mudar o tamanho da folha, escreve o texto
- *     do chamador deitado na margem direita e reserva o espaço da assinatura;
+ *     do chamador deitado na margem direita (e, com o certificado, uma segunda linha
+ *     com tipo, autoridade certificadora e validade) e reserva o espaço da assinatura;
  *  2. finish(): encaixa no espaço reservado a assinatura (CMS destacado) que o
  *     chamador obteve sobre o intervalo do /ByteRange, e confere com o pdfsig.
  *
@@ -26,8 +27,14 @@ final class PdfSign
         private readonly string $pdfsig = '/usr/bin/pdfsig'
     ) {}
 
-    public function prepare(string $inputFile, string $outputFile, string $workspace, string $text, string $name): void
+    public function prepare(string $inputFile, string $outputFile, string $workspace, string $text, string $name, string $certificate = ''): void
     {
+        $lines = [self::line($text)];
+
+        if ($certificate !== '') {
+            $lines[] = self::certificateLine($certificate);
+        }
+
         if (PdfSignatureNotice::isSigned($inputFile)) {
             throw new PdfToolException('already_signed', 'O PDF já tem assinatura, e reduzir as páginas a invalidaria.');
         }
@@ -50,7 +57,7 @@ final class PdfSign
             '/BaseFont' => '/Helvetica',
             '/Encoding' => '/WinAnsiEncoding',
         ]);
-        $encoded = PdfHelvetica::encode(self::line($text));
+        $encoded = array_map(PdfHelvetica::encode(...), $lines);
 
         foreach ($pages as $page) {
             $this->stamp($objects, $page, $encoded, $fontRef);
@@ -202,8 +209,12 @@ final class PdfSign
         return $outputFile;
     }
 
-    /** Reduz o conteúdo da página para a esquerda e escreve o texto na margem que sobra. */
-    private function stamp(PdfObjects $objects, array $page, string $text, string $fontRef): void
+    /**
+     * Reduz o conteúdo da página para a esquerda e escreve o texto (uma ou duas linhas) na margem que sobra.
+     *
+     * @param list<string> $lines já em WinAnsi
+     */
+    private function stamp(PdfObjects $objects, array $page, array $lines, string $fontRef): void
     {
         $box    = $page['cropBox'] ?? $page['mediaBox'];
         $rotate = (($page['rotate'] % 360) + 360) % 360;
@@ -225,20 +236,26 @@ final class PdfSign
         $before = "q\n" . $cm($toPage) . $cm($shrink) . $cm($toReading)
             . $n($x0) . ' ' . $n($y0) . ' ' . $n($x1 - $x0) . ' ' . $n($y1 - $y0) . " re W n\n";
 
-        $size = 8.0;
+        $size    = count($lines) > 1 ? 7.0 : 8.0;
+        $longest = static fn (float $size): float => max(array_map(static fn (string $text): float => PdfHelvetica::width($text, $size), $lines));
 
-        while ($size > 4 && PdfHelvetica::width($text, $size) > $height - 40) {
+        while ($size > 4 && $longest($size) > $height - 40) {
             $size -= 0.5;
         }
 
-        $line   = $width - self::MARGIN + 4;
-        $baseX  = $width - 11;
-        $startY = max(20.0, ($height - PdfHelvetica::width($text, $size)) / 2);
+        $line    = $width - self::MARGIN + 4;
+        $written = '';
+
+        // Deitado, "para baixo" na leitura do texto é para a direita na folha.
+        foreach ($lines as $index => $text) {
+            $baseX    = count($lines) > 1 ? $width - 15 + 9 * $index : $width - 11;
+            $startY   = max(20.0, ($height - PdfHelvetica::width($text, $size)) / 2);
+            $written .= '0 1 -1 0 ' . $n($baseX) . ' ' . $n($startY) . ' Tm ' . PdfHelvetica::literal($text) . " Tj\n";
+        }
 
         $after = "\nQ\nq\n" . $cm($toPage)
             . '0 G 0.5 w ' . $n($line) . ' 20 m ' . $n($line) . ' ' . $n($height - 20) . " l S\n"
-            . "0 g\nBT " . self::FONT . ' ' . $n($size) . " Tf\n"
-            . '0 1 -1 0 ' . $n($baseX) . ' ' . $n($startY) . ' Tm ' . PdfHelvetica::literal($text) . " Tj\nET\nQ\n";
+            . "0 g\nBT " . self::FONT . ' ' . $n($size) . " Tf\n" . $written . "ET\nQ\n";
 
         $dict = $objects->resolve($page['ref']);
         $objects->wrapContent($dict, $before, $after);
@@ -311,6 +328,21 @@ final class PdfSign
         $range = str_pad($range, strlen($match[0][0]) - 1) . ']';
 
         file_put_contents($file, substr_replace($pdf, $range, $match[0][1], strlen($match[0][0])));
+    }
+
+    /** Linha sobre o certificado de quem vai assinar, recebido em base64 (DER). */
+    private static function certificateLine(string $certificate): string
+    {
+        $pem = "-----BEGIN CERTIFICATE-----\n"
+            . chunk_split(preg_replace('/\s+/', '', $certificate) ?? '', 64, "\n")
+            . "-----END CERTIFICATE-----\n";
+        $description = PdfCertificate::describe($pem);
+
+        if ($description === '') {
+            throw new PdfToolException('invalid_request', 'O certificado enviado não é válido.');
+        }
+
+        return self::line(mb_strtoupper(mb_substr($description, 0, 1)) . mb_substr($description, 1));
     }
 
     /** Texto numa linha só, sem controles, com até 200 caracteres. */

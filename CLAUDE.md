@@ -71,8 +71,11 @@ Tiro a Tiro na hora.
   - o carimbo visível original é mantido como parte da página. O carimbo
     não é substituído; foi pedido em 2026-11-13;
   - uma faixa na borda inferior de cada página traz o aviso "Assinado
-    digitalmente no original em DD/MM/AAAA por NOME (CPF …)."; não se usa
-    "assinatura não válida";
+    digitalmente no original em DD/MM/AAAA às HH:MM por NOME (CPF …), certificado
+    e-CPF A3 (ICP-Brasil), emitido por AC, válido até DD/MM/AAAA."; não se usa
+    "assinatura não válida" (hora e certificado pedidos em 01/01/2027; a
+    assinatura nova, `/sign-prepare`, leva os mesmos dados do certificado numa
+    segunda linha da margem);
   - o aviso só vai para o local da assinatura quando ela não tem carimbo
     desenhado.
 

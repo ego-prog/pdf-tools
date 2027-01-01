@@ -94,7 +94,8 @@ final class PdfController
                 $workspace,
                 PdfRequest::singleUpload('pdf'),
                 PdfRequest::string('text'),
-                PdfRequest::string('name')
+                PdfRequest::string('name'),
+                PdfRequest::string('certificate')
             ),
             'sign_finish' => static fn (PdfService $service, string $workspace) => $service->signFinish(
                 $workspace,

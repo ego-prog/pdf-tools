@@ -148,7 +148,7 @@ final class PdfSignatureReader
      * assinatura soltos (sem campo visível nas páginas), que também
      * indicam que o original era assinado.
      *
-     * @return array<string, array{name: string, document: string, date: string}> referência => dados
+     * @return array<string, array{name: string, document: string, date: string, time: string, certificate: string}> referência => dados
      */
     private function signatures(PdfObjects $objects, array $widgets): array
     {
@@ -176,36 +176,67 @@ final class PdfSignatureReader
         return $signatures;
     }
 
-    /** @return array{name: string, document: string, date: string} */
+    /** @return array{name: string, document: string, date: string, time: string, certificate: string} */
     private function signatureInfo(mixed $signature): array
     {
         if (!$signature instanceof stdClass) {
-            return ['name' => '', 'document' => '', 'date' => ''];
+            return ['name' => '', 'document' => '', 'date' => '', 'time' => '', 'certificate' => ''];
         }
 
-        [$certificateName, $document, $responsible] = PdfCertificate::holder(
+        [$certificateName, $document, $responsible, $certificate] = PdfCertificate::holder(
             PdfObjects::bytes($signature->{'/Contents'} ?? null)
         );
 
         $name = PdfCertificate::clean(PdfObjects::text($signature->{'/Name'} ?? null));
+        [$date, $time] = self::dateAndTime(PdfObjects::text($signature->{'/M'} ?? null));
 
         return [
             // No e-CNPJ, o /Name costuma ser a empresa.
             'name'     => $name !== '' && !$responsible ? $name : $certificateName,
-            'document' => $document,
-            'date'     => self::formatDate(PdfObjects::text($signature->{'/M'} ?? null)),
+            'document'    => $document,
+            'date'        => $date,
+            'time'        => $time,
+            'certificate' => $certificate,
         ];
     }
 
-    /** "D:20260312101500-03'00'" → "12/03/2026" */
-    private static function formatDate(string $date): string
+    /**
+     * "D:20260312101500-03'00'" → ["12/03/2026", "10:15"], no horário de Brasília quando o fuso vem informado.
+     * Sem hora, a segunda parte é vazia.
+     *
+     * @return array{0: string, 1: string}
+     */
+    private static function dateAndTime(string $date): array
     {
-        if (!preg_match('/^(?:D:)?(\d{4})(\d{2})(\d{2})/', $date, $match)) {
-            return '';
+        if (!preg_match('/^(?:D:)?(\d{4})(\d{2})(\d{2})(?:(\d{2})(\d{2})(?:\d{2})?(?:(Z)|([+-])(\d{2})\'?(\d{2})?)?)?/', $date, $match)) {
+            return ['', ''];
         }
 
         [, $year, $month, $day] = $match;
 
-        return checkdate((int) $month, (int) $day, (int) $year) ? "{$day}/{$month}/{$year}" : '';
+        if (!checkdate((int) $month, (int) $day, (int) $year)) {
+            return ['', ''];
+        }
+
+        $hour   = $match[4] ?? '';
+        $minute = $match[5] ?? '';
+
+        if ($hour === '' || (int) $hour > 23 || (int) $minute > 59) {
+            return ["{$day}/{$month}/{$year}", ''];
+        }
+
+        $zone = match (true) {
+            ($match[6] ?? '') === 'Z' => '+00:00',
+            ($match[7] ?? '') !== ''  => $match[7] . $match[8] . ':' . (($match[9] ?? '') ?: '00'),
+            default                   => '',
+        };
+
+        if ($zone === '') {
+            return ["{$day}/{$month}/{$year}", "{$hour}:{$minute}"];
+        }
+
+        $moment = (new DateTimeImmutable("{$year}-{$month}-{$day} {$hour}:{$minute}{$zone}"))->setTimezone(new DateTimeZone('America/Sao_Paulo'));
+
+        return [$moment->format('d/m/Y'), $moment->format('H:i')];
     }
 }

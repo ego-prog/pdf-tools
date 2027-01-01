@@ -3,8 +3,8 @@
 declare(strict_types=1);
 
 /**
- * Titular do certificado digital (ICP-Brasil) que está no CMS de uma
- * assinatura: nome e CPF ou CNPJ.
+ * Certificado digital (ICP-Brasil) de uma assinatura: titular (nome e CPF ou
+ * CNPJ) e descrição (tipo, autoridade certificadora e validade).
  */
 final class PdfCertificate
 {
@@ -20,13 +20,13 @@ final class PdfCertificate
      * (2.16.76.1.3.2) e o CPF (2.16.76.1.3.4, nascimento + CPF + ...); sem
      * um dos dois, ficam a empresa e o CNPJ.
      *
-     * @return array{0: string, 1: string, 2: bool} [nome, "CPF 123.456.789-01" ou "CNPJ ..." ou "",
-     *         é o responsável do e-CNPJ: o nome prevalece sobre o /Name do PDF]
+     * @return array{0: string, 1: string, 2: bool, 3: string} [nome, "CPF 123.456.789-01" ou "CNPJ ..." ou "",
+     *         é o responsável do e-CNPJ: o nome prevalece sobre o /Name do PDF, descrição (describe())]
      */
     public static function holder(string $cms): array
     {
         if (strlen($cms) < 4 || $cms[0] !== "\x30" || !function_exists('openssl_pkcs7_read')) {
-            return ['', '', false];
+            return ['', '', false, ''];
         }
 
         // /Contents vem completado com zeros até o tamanho reservado. Não
@@ -42,7 +42,7 @@ final class PdfCertificate
                 // Descarta erros acumulados do OpenSSL.
             }
 
-            return ['', '', false];
+            return ['', '', false, ''];
         }
 
         $parsed = [];
@@ -102,10 +102,54 @@ final class PdfCertificate
                 default                      => '',
             };
 
-            return [self::clean($commonName), $document, $responsible];
+            return [self::clean($commonName), $document, $responsible, self::describe($certificate['pem'])];
         }
 
-        return ['', '', false];
+        return ['', '', false, ''];
+    }
+
+    /**
+     * "certificado e-CPF A3 (ICP-Brasil), emitido por AC Exemplo, válido até 10/05/2028", a partir do certificado
+     * em PEM; partes ausentes são omitidas. Vazio se o certificado for ilegível. O tipo (A1 a A4) vem da política
+     * ICP-Brasil 2.16.76.1.2.N. De certificado autoassinado não se cita o emissor (é o próprio titular).
+     */
+    public static function describe(string $pem): string
+    {
+        $info = @openssl_x509_parse($pem);
+
+        while (openssl_error_string() !== false) {
+            // Descarta erros acumulados do OpenSSL.
+        }
+
+        if (!is_array($info)) {
+            return '';
+        }
+
+        $first  = static fn (mixed $value): string => self::clean((string) (is_array($value) ? reset($value) : $value));
+        $der    = (string) base64_decode(preg_replace('/-----[A-Z ]+-----|\s+/', '', $pem) ?? '');
+        $common = $first($info['subject']['CN'] ?? '');
+        $policy = (string) ($info['extensions']['certificatePolicies'] ?? '');
+
+        $holder = match (true) {
+            self::validNumber(substr(self::icpBrasilField($der, 3), 0, 14), 14) || preg_match('/:\s*\d{14}$/', $common) === 1 => 'e-CNPJ',
+            self::validNumber(substr(self::icpBrasilField($der, 1), 8, 11), 11) || preg_match('/:\s*\d{11}$/', $common) === 1 => 'e-CPF',
+            default => '',
+        };
+        $type   = preg_match('/\b2\.16\.76\.1\.2\.([1-4])\./', $policy, $match) ? 'A' . $match[1] : '';
+        $icp    = in_array('ICP-Brasil', (array) ($info['issuer']['O'] ?? []), true) ? '(ICP-Brasil)' : '';
+        $kind   = implode(' ', array_filter(['certificado', $holder, $type, $icp]));
+
+        $issuer = ($info['issuer'] ?? []) === ($info['subject'] ?? []) ? 'autoassinado' : $first($info['issuer']['CN'] ?? '');
+        $issuer = match ($issuer) {
+            ''             => '',
+            'autoassinado' => $issuer,
+            default        => 'emitido por ' . $issuer,
+        };
+        $until  = isset($info['validTo_time_t'])
+            ? 'válido até ' . (new DateTime('@' . $info['validTo_time_t']))->setTimezone(new DateTimeZone('America/Sao_Paulo'))->format('d/m/Y')
+            : '';
+
+        return implode(', ', array_filter([$kind, $issuer, $until]));
     }
 
     /**

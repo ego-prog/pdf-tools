@@ -211,7 +211,7 @@ final class PdfService
      * Primeira etapa da assinatura com a chave fora do servidor (PdfSign):
      * o texto na margem e o espaço da assinatura.
      */
-    public function signPrepare(string $workspace, array $file, string $text, string $name): PdfResult
+    public function signPrepare(string $workspace, array $file, string $text, string $name, string $certificate = ''): PdfResult
     {
         if (trim($text) === '' || trim($name) === '') {
             throw new PdfToolException('invalid_request', 'Informe o texto da margem e o nome de quem assina.');
@@ -221,7 +221,7 @@ final class PdfService
         $outputFile = $workspace . '/para-assinar.pdf';
 
         $this->requireOpeningPassword($inputFile, '');
-        $this->translating([$inputFile], fn () => (new PdfSign($this->process))->prepare($inputFile, $outputFile, $workspace, $text, $name));
+        $this->translating([$inputFile], fn () => (new PdfSign($this->process))->prepare($inputFile, $outputFile, $workspace, $text, $name, $certificate));
 
         return new PdfResult($outputFile);
     }

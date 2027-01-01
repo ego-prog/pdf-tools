@@ -171,6 +171,17 @@ function pdfText(string $file): string
     return (string) shell_exec('pdftotext ' . escapeshellarg($file) . ' - 2>/dev/null');
 }
 
+/** Texto numa linha só, sem a hora e sem os dados do certificado, que têm verificação própria. */
+function noticeText(string $text): string
+{
+    return preg_replace(['/[\s\x{A0}]+/u', '/ às \d\d:\d\d|, certificado[^;]*?válido até \d\d\/\d\d\/\d{4}/u'], [' ', ''], $text);
+}
+
+function noticeLines(string $file): string
+{
+    return (string) preg_replace('/[\s\x{A0}]+/u', ' ', pdfText($file));
+}
+
 function signatureFieldCount(string $file): int
 {
     $json = json_decode((string) shell_exec('qpdf --json --json-key=acroform ' . escapeshellarg($file) . ' 2>/dev/null'), true);
@@ -294,24 +305,30 @@ try {
     check('assinados = 1,2', ($r['headers']['x-pdf-signed-documents'] ?? null) === '1,2');
 
     $result = saveResult($data, $r);
-    $text   = preg_replace('/[\s\x{A0}]+/u', ' ', pdfText($result));
+    $text   = noticeText(pdfText($result));
     $fulano = 'Assinado digitalmente no original em 12/03/2026 por Fulano de Tal (CPF 987.654.321-00).';
 
     check('nenhum campo de assinatura no resultado', signatureFieldCount($result) === 0);
     check('aviso na faixa das duas páginas', substr_count($text, $fulano) === 2, $text);
     check('carimbo original mantido', substr_count($text, 'ASSINATURA VISIVEL') === 1, $text);
     check('nome e CPF do certificado', str_contains($text, 'Assinado digitalmente no original por BELTRANA DA SILVA (CPF 123.456.789-01).'), $text);
+    $full = (string) preg_replace('/[\s\x{A0}]+/u', ' ', pdfText($result));
+    check('aviso traz hora e certificado', preg_match('/em 12\/03\/2026 às 10:15 por Fulano de Tal \(CPF 987\.654\.321-00\), certificado e-CPF, autoassinado, válido até \d\d\/\d\d\/\d{4}\./u', $full) === 1, $full);
+
+    $a3 = $fixtures->pdf('assinado-a3', [['signatures' => [['cn' => 'FULANO DE TAL:98765432100', 'date' => 'D:20260312131500Z', 'policy' => '2.16.76.1.2.3.4']]]]);
+    $full = (string) preg_replace('/[\s\x{A0}]+/u', ' ', pdfText(saveResult($data, merge($port, [$a3, $plain]))));
+    check('tipo A3 pela política ICP-Brasil, hora no fuso de Brasília', str_contains($full, 'em 12/03/2026 às 10:15 por') && str_contains($full, 'certificado e-CPF A3,'), $full);
     check('sem a frase antiga', !str_contains($text, 'não válida'));
 
     $r    = merge($port, [$icp, $plain]);
-    $text = preg_replace('/[\s\x{A0}]+/u', ' ', pdfText(saveResult($data, $r)));
+    $text = noticeText(pdfText(saveResult($data, $r)));
     check(
         'e-CPF e e-CNPJ (campos ICP-Brasil), duas assinaturas',
         str_contains($text, 'Assinado digitalmente no original: em 12/03/2026 por CICLANA DE SOUZA (CPF 111.222.333-44); '
             . 'em 13/03/2026 por EMPRESA EXEMPLO LTDA (CNPJ 12.345.678/0001-99).'),
         $text
     );
-    $text = preg_replace('/[\s\x{A0}]+/u', ' ', pdfText(saveResult($data, merge($port, [$ecnpj, $plain]))));
+    $text = noticeText(pdfText(saveResult($data, merge($port, [$ecnpj, $plain]))));
     check(
         'e-CNPJ mostra o responsável; sem os dados dele, a empresa',
         str_contains($text, 'Assinado digitalmente no original: em 12/03/2026 por JOSÉ RESPONSAVEL (CPF 555.666.777-88); '
@@ -321,16 +338,16 @@ try {
     $noAppearance = $fixtures->pdf('assinado-sem-aparencia', [
         ['signatures' => [['rect' => [330, 60, 560, 130], 'name' => 'Fulano de Tal', 'date' => $date, 'cn' => 'FULANO DE TAL:98765432100', 'appearance' => false]]],
     ]);
-    $text = preg_replace('/[\s\x{A0}]+/u', ' ', pdfText(saveResult($data, merge($port, [$noAppearance, $plain]))));
+    $text = noticeText(pdfText(saveResult($data, merge($port, [$noAppearance, $plain]))));
     check('sem carimbo original → aviso no local, sem faixa', substr_count($text, $fulano) === 1, $text);
 
     $link = 'Original assinado e validação em: https://exemplo.invalid/envio.php?v=ABCDEFGHJKMNPQRS';
     $r    = merge($port, [$visible, $plain], [], null, [$link, 'não aparece']);
-    $text = preg_replace('/[\s\x{A0}]+/u', ' ', pdfText(saveResult($data, $r)));
+    $text = noticeText(pdfText(saveResult($data, $r)));
     check('texto do chamador no lugar do aviso', substr_count($text, $link) === 2 && !str_contains($text, 'Assinado digitalmente no original'), $text);
     check('texto ignorado no PDF sem assinatura', !str_contains($text, 'não aparece'), $text);
     check('carimbo mantido com texto do chamador', str_contains($text, 'ASSINATURA VISIVEL'), $text);
-    $text = preg_replace('/[\s\x{A0}]+/u', ' ', pdfText(saveResult($data, merge($port, [$noAppearance, $plain], [], null, [$link]))));
+    $text = noticeText(pdfText(saveResult($data, merge($port, [$noAppearance, $plain], [], null, [$link]))));
     check('sem carimbo, o texto do chamador vai na faixa', str_contains($text, $link) && !str_contains($text, 'Assinado digitalmente no original'), $text);
 
     check('upload original intacto', md5_file($visible) === $originalHash);
@@ -436,7 +453,7 @@ try {
 
     $r = post($port, ['operation' => 'compress', 'level' => 'media', 'pdf' => new CURLFile($visible, 'application/pdf')]);
     $file = saveResult($data, $r);
-    $text = preg_replace('/[\s\x{A0}]+/u', ' ', pdfText($file));
+    $text = noticeText(pdfText($file));
     check(
         'compactar PDF assinado → aviso, carimbo mantido, sem campo',
         $r['status'] === 200 && ($r['headers']['x-pdf-signed-documents'] ?? null) === '0'
@@ -446,7 +463,7 @@ try {
 
     $r = post($port, ['operation' => 'compress', 'level' => 'media', 'password' => 'abc', 'pdf' => new CURLFile($encrypted, 'application/pdf')]);
     check('compactar PDF assinado com senha → aviso', $r['status'] === 200 && ($r['headers']['x-pdf-signed-documents'] ?? null) === '0'
-        && str_contains(preg_replace('/[\s\x{A0}]+/u', ' ', pdfText(saveResult($data, $r))), $fulano), $r['status'] . ' ' . substr($r['body'], 0, 200));
+        && str_contains(noticeText(pdfText(saveResult($data, $r))), $fulano), $r['status'] . ' ' . substr($r['body'], 0, 200));
 
     $r = post($port, ['operation' => 'compress', 'level' => 'baixa', 'max_bytes' => (string) $limit, 'pdf' => new CURLFile($scan, 'application/pdf')]);
     check('compactar com max_bytes → dentro do limite, com dpi', $r['status'] === 200 && strlen($r['body']) <= $limit && isset($r['headers']['x-pdf-compression-dpi']), $r['status'] . ' ' . json_encode($r['headers']));
@@ -470,7 +487,7 @@ try {
     check(
         'remover senha de PDF assinado → aviso, sem senha, sem campo',
         ($r['headers']['x-pdf-signed-documents'] ?? null) === '0'
-            && str_contains(preg_replace('/[\s\x{A0}]+/u', ' ', pdfText($file)), $fulano)
+            && str_contains(noticeText(pdfText($file)), $fulano)
             && signatureFieldCount($file) === 0
             && !str_contains((string) shell_exec('qpdf --show-encryption ' . escapeshellarg($file) . ' 2>&1'), 'R ='),
         json_encode($r['headers'])
@@ -533,7 +550,7 @@ try {
     $file = saveResult($data, $r);
     check('só a página 2, somando ao giro existente; assinado recebe aviso', $r['status'] === 200 && $rotations($file) === '0,270'
         && ($r['headers']['x-pdf-signed-documents'] ?? null) === '0' && signatureFieldCount($file) === 0
-        && str_contains(preg_replace('/[\s\x{A0}]+/u', ' ', pdfText($file)), 'BELTRANA DA SILVA'), $r['status'] . ' ' . $rotations($file) . ' ' . json_encode($r['headers']));
+        && str_contains(noticeText(pdfText($file)), 'BELTRANA DA SILVA'), $r['status'] . ' ' . $rotations($file) . ' ' . json_encode($r['headers']));
 
     $r = $rotate($visible, '270', '1-2');
     check('intervalo 1-2, 270°', $r['status'] === 200 && $rotations(saveResult($data, $r)) === '270,270', $r['status'] . ' ' . $r['body']);
@@ -588,7 +605,7 @@ try {
     $file = saveResult($data, $r);
     check('assinado: aviso mesmo sem a página da assinatura', $r['status'] === 200 && $pageTexts($file) === '2'
         && ($r['headers']['x-pdf-signed-documents'] ?? null) === '0' && signatureFieldCount($file) === 0
-        && str_contains(preg_replace('/[\s\x{A0}]+/u', ' ', pdfText($file)), 'CICRANO DE SOUZA'), $r['status'] . ' ' . json_encode($r['headers']));
+        && str_contains(noticeText(pdfText($file)), 'CICRANO DE SOUZA'), $r['status'] . ' ' . json_encode($r['headers']));
 
     $sheetsEncrypted = $data . '/folhas-senha.pdf';
     exec('qpdf --encrypt --user-password=abc --owner-password=xyz --bits=256 -- ' . escapeshellarg($sheets) . ' ' . escapeshellarg($sheetsEncrypted));
@@ -756,6 +773,16 @@ try {
         $r = $api('sign-verify', ['pdf' => new CURLFile($file)]);
         check("sign-verify recusa PDF $case", $r['status'] === 400 && ($r['error']['error'] ?? '') === 'invalid_signature', $r['body']);
     }
+
+    exec('cd ' . escapeshellarg($data) . ' && openssl req -x509 -newkey rsa:2048 -nodes -days 2 -subj "/O=ICP-Brasil/CN=AC TESTE" -keyout ac.key -out ac.pem 2>/dev/null'
+        . ' && openssl req -x509 -CA ac.pem -CAkey ac.key -newkey rsa:2048 -nodes -days 2 -subj "/O=ICP-Brasil/CN=FULANO DE TAL:98765432100"'
+        . ' -addext "certificatePolicies=2.16.76.1.2.3.4" -keyout titular.key -outform DER -out titular.der 2>/dev/null');
+    $r = $api('sign-prepare', $fields + ['certificate' => base64_encode((string) file_get_contents("$data/titular.der"))]);
+    $text = noticeLines(saveResult($data, $r));
+    check('sign-prepare com certificado escreve a segunda linha', $r['status'] === 200 && str_contains($text, 'Assinado por FULANO DE TAL')
+        && preg_match('/Certificado e-CPF A3 \(ICP-Brasil\), emitido por AC TESTE, válido até \d\d\/\d\d\/\d{4}/u', $text) === 1, $r['status'] . ' ' . $text);
+    $r = $api('sign-prepare', $fields + ['certificate' => 'bGl4bw==']);
+    check('sign-prepare recusa certificado ilegível', $r['status'] === 400 && ($r['error']['error'] ?? '') === 'invalid_request', $r['body']);
 
     $r = $api('sign-finish', ['pdf' => new CURLFile($signed), 'signature' => $signature]);
     check('sign-finish recusa PDF já assinado', $r['status'] === 400 && ($r['error']['error'] ?? '') === 'invalid_request', $r['body']);

@@ -77,7 +77,10 @@ três operações. Por isso, em cada PDF assinado o campo de assinatura é
 removido e entra um aviso, com data, nome e CPF (ou CNPJ) tirados da
 própria assinatura e do certificado:
 
-> Assinado digitalmente no original em 12/03/2026 por Fulano de Tal (CPF 123.456.789-01).
+> Assinado digitalmente no original em 12/03/2026 às 10:15 por Fulano de Tal (CPF 123.456.789-01), certificado e-CPF A3 (ICP-Brasil), emitido por AC Exemplo, válido até 10/05/2028.
+
+A hora é a informada na assinatura, no horário de Brasília. O que o PDF ou o
+certificado não trazem fica de fora.
 
 Com certificado e-CNPJ, saem o nome e o CPF da pessoa responsável, e não a
 empresa e o CNPJ (vale também para `signatures` em `/info`). Se o certificado
@@ -211,6 +214,7 @@ nunca vê a chave nem o PIN, e não guarda nada entre as duas chamadas.
    | `pdf` | arquivo | sem senha para abrir e sem assinatura |
    | `text` | texto | linha escrita na margem de todas as páginas (até 200) |
    | `name` | texto | nome de quem assina |
+   | `certificate` | texto | opcional: o certificado de quem vai assinar (DER em base64). Acrescenta uma segunda linha na margem com o tipo (e-CPF/e-CNPJ, A1 a A4), a autoridade certificadora e a validade |
 
 2. Quem chama obtém a assinatura: CMS destacado (PAdES, SHA-256) sobre o
    arquivo nos intervalos do `/ByteRange`, com até 32768 bytes.

@@ -53,7 +53,7 @@ final class Fixtures
             foreach ($page['signatures'] ?? [] as $signature) {
                 $sigDict = '<< /Type /Sig /Filter /Adobe.PPKLite /SubFilter /adbe.pkcs7.detached'
                     . ' /ByteRange [0 100 200 300]'
-                    . ' /Contents <' . bin2hex($this->cms($signature['cn'] ?? 'TESTE', $signature['icp'] ?? [])) . str_repeat('0', 64) . '>'
+                    . ' /Contents <' . bin2hex($this->cms($signature['cn'] ?? 'TESTE', $signature['icp'] ?? [], $signature['policy'] ?? '')) . str_repeat('0', 64) . '>'
                     . (isset($signature['name']) ? ' /Name (' . $signature['name'] . ')' : '')
                     . (isset($signature['date']) ? ' /M (' . $signature['date'] . ')' : '')
                     . ' >>';
@@ -273,12 +273,12 @@ final class Fixtures
      * com 2 = nome e 4 = nascimento + CPF + ... do responsável),
      * gravados como OCTET STRING, como nos certificados reais.
      */
-    private function cms(string $commonName, array $icp = []): string
+    private function cms(string $commonName, array $icp = [], string $policy = ''): string
     {
         $options = [];
         $config  = null;
 
-        if ($icp !== []) {
+        if ($icp !== [] || $policy !== '') {
             $names = [];
 
             foreach ($icp as $field => $value) {
@@ -286,7 +286,9 @@ final class Fixtures
             }
 
             $config = tempnam($this->directory, 'openssl-');
-            file_put_contents($config, "[req]\ndistinguished_name = dn\n[dn]\n[ext]\nsubjectAltName = " . implode(',', $names) . "\n");
+            file_put_contents($config, "[req]\ndistinguished_name = dn\n[dn]\n[ext]\n"
+                . ($names === [] ? '' : 'subjectAltName = ' . implode(',', $names) . "\n")
+                . ($policy === '' ? '' : "certificatePolicies = {$policy}\n"));
             $options = ['config' => $config, 'x509_extensions' => 'ext'];
         }
 
