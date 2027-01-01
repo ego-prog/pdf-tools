@@ -749,6 +749,29 @@ try {
     $r = $api('sign-prepare', ['pdf' => new CURLFile($signed), 'text' => 'x', 'name' => 'x']);
     check('sign-prepare recusa PDF já assinado', $r['status'] === 400 && ($r['error']['error'] ?? '') === 'already_signed', $r['body']);
 
+    // Formulário preenchido sem aparência: o valor não pode sumir do que vai ser assinado.
+    $objects = [
+        '<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [4 0 R] /NeedAppearances true /DR << /Font << /F1 5 0 R >> >> /DA (/F1 12 Tf 0 g) >> >>',
+        '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+        '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Annots [4 0 R] >>',
+        '<< /Type /Annot /Subtype /Widget /FT /Tx /T (campo) /V (VALORPREENCHIDO) /DA (/F1 12 Tf 0 g) /Rect [72 600 400 620] /P 3 0 R >>',
+        '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',
+    ];
+    $raw     = "%PDF-1.7\n";
+    $offsets = '';
+
+    foreach ($objects as $number => $body) {
+        $offsets .= sprintf("%010d 00000 n \n", strlen($raw));
+        $raw     .= ($number + 1) . " 0 obj\n$body\nendobj\n";
+    }
+
+    $size = count($objects) + 1;
+    file_put_contents("$data/formulario.pdf", $raw . "xref\n0 $size\n0000000000 65535 f \n" . $offsets
+        . "trailer\n<< /Size $size /Root 1 0 R >>\nstartxref\n" . strlen($raw) . "\n%%EOF\n");
+    $r = $api('sign-prepare', ['pdf' => new CURLFile("$data/formulario.pdf"), 'text' => 'x', 'name' => 'x']);
+    check('sign-prepare mantém o valor de formulário preenchido', $r['status'] === 200
+        && str_contains(pdfText(saveResult($data, $r)), 'VALORPREENCHIDO'), $r['status'] . ' ' . substr($r['body'], 0, 200));
+
     echo "Reconhecimento de texto\n";
     $sentence = 'Comprovante de residencia na Rua das Laranjeiras 45';
     $page     = $fixtures->pdf('pagina-texto', [['text' => $sentence]]);

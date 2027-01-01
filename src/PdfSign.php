@@ -33,8 +33,9 @@ final class PdfSign
         }
 
         // Anotações viram conteúdo da página: senão ficariam fora do lugar depois da redução.
+        // Formulário preenchido sem aparência (NeedAppearances) precisa ganhá-la antes, ou o valor se perde.
         $flatFile = $workspace . '/plano.pdf';
-        $this->process->runQpdf([$inputFile, '--flatten-annotations=all', '--decrypt', $flatFile], $workspace, allowWarnings: true);
+        $this->process->runQpdf([$inputFile, '--generate-appearances', '--flatten-annotations=all', '--decrypt', $flatFile], $workspace, allowWarnings: true);
 
         [$objects, $pages] = PdfPages::read($this->process, $flatFile, $workspace . '/plano.json');
 
