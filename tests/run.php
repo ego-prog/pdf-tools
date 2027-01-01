@@ -784,6 +784,39 @@ try {
     $r = $api('sign-prepare', $fields + ['certificate' => 'bGl4bw==']);
     check('sign-prepare recusa certificado ilegível', $r['status'] === 400 && ($r['error']['error'] ?? '') === 'invalid_request', $r['body']);
 
+    // carimbo no lugar escolhido, em página em pé e em página girada
+    $two = $fixtures->pdf('carimbo', [['text' => 'Primeira'], ['rotate' => 90, 'text' => 'Girada']]);
+    foreach ([1, 2] as $page) {
+        $r = $api('sign-prepare', ['pdf' => new CURLFile($two), 'name' => 'FULANO DE TAL', 'stamp_page' => (string) $page, 'stamp_x' => '0.1', 'stamp_y' => '0.2']);
+        $boxed = saveResult($data, $r);
+        [$w, $h] = $page === 1 ? [595, 842] : [842, 595];
+        preg_match('/xMin="([\d.]+)" yMin="([\d.]+)" xMax="[\d.]+" yMax="[\d.]+">ASSINADO</', (string) shell_exec("pdftotext -f $page -l $page -bbox " . escapeshellarg($boxed) . ' -'), $at);
+        check("carimbo no lugar escolhido, página {$page}, sem margem nas outras", $r['status'] === 200 && $at !== [] && abs($at[1] - (0.1 * $w + 6)) < 2 && abs($at[2] - 0.2 * $h - 8) < 6
+            && substr_count(noticeLines($boxed), 'ASSINADO DIGITALMENTE') === 1 && $sizes($boxed) === $sizes($two), $r['status'] . ' ' . json_encode($at) . ' ' . substr(noticeLines($boxed), 0, 300));
+    }
+    $bytes = (string) file_get_contents($boxed);
+    preg_match('/\/ByteRange \[0 (\d+) (\d+) (\d+)/', $bytes, $m);
+    file_put_contents("$data/caixa.bin", substr($bytes, 0, (int) $m[1]) . substr($bytes, (int) $m[2]));
+    exec('openssl cms -sign -binary -cades -md sha256 -outform DER -signer ' . escapeshellarg("$data/cert.pem") . ' -inkey ' . escapeshellarg("$data/chave.pem")
+        . ' -in ' . escapeshellarg("$data/caixa.bin") . ' -out ' . escapeshellarg("$data/caixa.der"));
+    $r = $api('sign-finish', ['pdf' => new CURLFile($boxed), 'signature' => base64_encode((string) file_get_contents("$data/caixa.der"))]);
+    $boxSigned = saveResult($data, $r);
+    check('assinado com carimbo passa na conferência', $r['status'] === 200 && $api('sign-verify', ['pdf' => new CURLFile($boxSigned)])['status'] === 200, (string) $r['status']);
+    $merged = saveResult($data, merge($port, [$boxSigned, $plain]));
+    check('ao unir, o carimbo escolhido continua na página', str_contains(noticeLines($merged), 'ASSINADO DIGITALMENTE'), noticeLines($merged));
+
+    foreach (['página inexistente' => ['9', '0.1', '0.1'], 'fora da folha' => ['1', '2', '0.1'], 'sem número' => ['1', 'a', '0.1']] as $case => [$page, $x, $y]) {
+        $r = $api('sign-prepare', ['pdf' => new CURLFile($two), 'name' => 'X', 'stamp_page' => $page, 'stamp_x' => $x, 'stamp_y' => $y]);
+        check("sign-prepare recusa carimbo: {$case}", $r['status'] === 400 && ($r['error']['error'] ?? '') === 'invalid_request', $r['body']);
+    }
+
+    $r = $api('page-image', ['pdf' => new CURLFile($two), 'page' => '2']);
+    $png = $r['status'] === 200 ? getimagesizefromstring($r['body']) : false;
+    check('page-image devolve a página girada como ela é vista', $png !== false && $png[0] === 936 && $png[1] === 662 && ($r['headers']['x-pdf-pages'] ?? '') === '2'
+        && ($r['headers']['content-type'] ?? '') === 'image/png', $r['status'] . ' ' . json_encode($png) . ' ' . json_encode($r['headers']));
+    $r = $api('page-image', ['pdf' => new CURLFile($two), 'page' => '3']);
+    check('page-image recusa página inexistente', $r['status'] === 400, $r['body']);
+
     $r = $api('sign-finish', ['pdf' => new CURLFile($signed), 'signature' => $signature]);
     check('sign-finish recusa PDF já assinado', $r['status'] === 400 && ($r['error']['error'] ?? '') === 'invalid_request', $r['body']);
     $r = $api('sign-finish', ['pdf' => new CURLFile($prepared), 'signature' => base64_encode('lixo')]);

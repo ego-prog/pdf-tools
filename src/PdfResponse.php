@@ -18,9 +18,16 @@ final class PdfResponse
      */
     public static function pdf(PdfResult $result, string $filename = 'resultado.pdf'): void
     {
-        header('Content-Type: application/pdf');
+        header('Content-Type: ' . $result->type);
         header('Content-Length: ' . PdfFile::size($result->path));
-        header('Content-Disposition: attachment; filename="' . $filename . '"');
+        header($result->type === 'application/pdf'
+            ? 'Content-Disposition: attachment; filename="' . $filename . '"'
+            : 'Content-Disposition: inline; filename="pagina.png"');
+
+        if ($result->pageCount !== null) {
+            header('X-Pdf-Pages: ' . $result->pageCount);
+        }
+
         header('Cache-Control: no-store');
         header('X-Pdf-Signed-Documents: ' . implode(',', $result->signedIndices));
 

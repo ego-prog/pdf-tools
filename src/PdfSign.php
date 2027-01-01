@@ -11,6 +11,9 @@ declare(strict_types=1);
  *  2. finish(): encaixa no espaço reservado a assinatura (CMS destacado) que o
  *     chamador obteve sobre o intervalo do /ByteRange, e confere com o pdfsig.
  *
+ * Com o lugar do carimbo informado, no lugar da margem vai um carimbo retangular
+ * (PdfSignBox) na página escolhida, e nenhuma página é reduzida.
+ *
  * O PDF Tools nunca vê a chave nem o PIN, e não guarda nada entre as etapas.
  */
 final class PdfSign
@@ -27,13 +30,11 @@ final class PdfSign
         private readonly string $pdfsig = '/usr/bin/pdfsig'
     ) {}
 
-    public function prepare(string $inputFile, string $outputFile, string $workspace, string $text, string $name, string $certificate = ''): void
+    public function prepare(string $inputFile, string $outputFile, string $workspace, string $text, string $name, string $certificate = '', ?array $place = null): void
     {
-        $lines = [self::line($text)];
-
-        if ($certificate !== '') {
-            $lines[] = self::certificateLine($certificate);
-        }
+        $about = $certificate !== '' ? self::certificateLine($certificate) : '';
+        $lines = array_values(array_filter([self::line($text), $about]));
+        $now   = new DateTimeImmutable('now', new DateTimeZone('America/Sao_Paulo'));
 
         if (PdfSignatureNotice::isSigned($inputFile)) {
             throw new PdfToolException('already_signed', 'O PDF já tem assinatura, e reduzir as páginas a invalidaria.');
@@ -57,13 +58,19 @@ final class PdfSign
             '/BaseFont' => '/Helvetica',
             '/Encoding' => '/WinAnsiEncoding',
         ]);
-        $encoded = array_map(PdfHelvetica::encode(...), $lines);
+        if ($place === null) {
+            $encoded = array_map(PdfHelvetica::encode(...), $lines);
 
-        foreach ($pages as $page) {
-            $this->stamp($objects, $page, $encoded, $fontRef);
+            foreach ($pages as $page) {
+                $this->stamp($objects, $page, $encoded, $fontRef);
+            }
+
+            $this->addSignatureField($objects, $pages[0]['ref'], self::line($name), $now);
+        } else {
+            $page = $pages[$place['page'] - 1] ?? throw new PdfToolException('invalid_request', 'A página escolhida para o carimbo não existe no PDF.');
+            [$form, $rect] = PdfSignBox::create($objects, $page, $fontRef, self::boxLines($name, $about, $now), $place['x'], $place['y']);
+            $this->addSignatureField($objects, $page['ref'], self::line($name), $now, $form, $rect);
         }
-
-        $this->addSignatureField($objects, $pages[0]['ref'], self::line($name));
 
         $updatedFile = $workspace . '/com-campo.pdf';
         PdfPages::write($this->process, $objects, $flatFile, $updatedFile);
@@ -270,10 +277,30 @@ final class PdfSign
         $objects->touch($page['ref']);
     }
 
-    /** Campo de assinatura invisível na primeira página, com o espaço reservado. */
-    private function addSignatureField(PdfObjects $objects, string $pageRef, string $name): void
+    /**
+     * Linhas do carimbo retangular.
+     *
+     * @param string $about a linha do certificado (certificateLine()), ou vazio
+     * @return list<string>
+     */
+    private static function boxLines(string $name, string $about, DateTimeImmutable $now): array
     {
-        $now       = new DateTimeImmutable('now', new DateTimeZone('America/Sao_Paulo'));
+        $parts = $about === '' ? [] : explode(', ', $about);
+
+        return array_values(array_filter([
+            'ASSINADO DIGITALMENTE',
+            self::line($name),
+            $parts[0] ?? '',
+            implode(', ', array_slice($parts, 1)),
+            $now->format('d/m/Y H:i') . ' - Confira em validar.iti.gov.br',
+        ]));
+    }
+
+    /**
+     * Campo de assinatura com o espaço reservado: invisível, ou com a aparência e o retângulo dados.
+     */
+    private function addSignatureField(PdfObjects $objects, string $pageRef, string $name, DateTimeImmutable $now, ?string $form = null, array $rect = [0, 0, 0, 0]): void
+    {
         $signature = $objects->add((object) [
             '/Type'      => '/Sig',
             '/Filter'    => '/Adobe.PPKLite',
@@ -283,19 +310,20 @@ final class PdfSign
             '/M'         => 'u:D:' . $now->format('YmdHis') . str_replace(':', "'", $now->format('P')) . "'",
             '/Name'      => 'u:' . $name,
         ]);
-        $widget = $objects->add((object) [
+        $widget = $objects->add((object) ([
             '/Type'    => '/Annot',
             '/Subtype' => '/Widget',
             '/FT'      => '/Sig',
             '/T'       => 'u:Assinatura' . $now->format('YmdHis'),
             '/F'       => 132,
-            '/Rect'    => [0, 0, 0, 0],
+            '/Rect'    => $rect,
             '/P'       => $pageRef,
             '/V'       => $signature,
-        ]);
+        ] + ($form === null ? [] : ['/AP' => (object) ['/N' => $form]])));
 
         $page = $objects->resolve($pageRef);
-        $page->{'/Annots'} = [$widget];
+        $annots = $objects->resolve($page->{'/Annots'} ?? null);
+        $page->{'/Annots'} = [...(is_array($annots) ? $annots : []), $widget];
         $objects->touch($pageRef);
 
         $rootRef = $objects->trailer()->{'/Root'};

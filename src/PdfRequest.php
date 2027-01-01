@@ -39,6 +39,36 @@ final class PdfRequest
         }
     }
 
+    /**
+     * Lugar do carimbo da assinatura: stamp_page (a partir de 1), stamp_x e stamp_y (canto superior
+     * esquerdo, em fração de 0 a 1 da página). Sem stamp_page, null.
+     *
+     * @return array{page: int, x: float, y: float}|null
+     */
+    public static function stampPlace(): ?array
+    {
+        $page = self::string('stamp_page');
+
+        if ($page === '') {
+            return null;
+        }
+
+        $x = self::string('stamp_x');
+        $y = self::string('stamp_y');
+
+        foreach ([$x, $y] as $value) {
+            if (!is_numeric($value) || (float) $value < 0 || (float) $value > 1) {
+                throw new PdfToolException('invalid_request', 'O lugar do carimbo é inválido.');
+            }
+        }
+
+        if (!ctype_digit($page) || (int) $page < 1) {
+            throw new PdfToolException('invalid_request', 'A página do carimbo é inválida.');
+        }
+
+        return ['page' => (int) $page, 'x' => (float) $x, 'y' => (float) $y];
+    }
+
     public static function string(string $key, string $default = ''): string
     {
         $value = $_POST[$key] ?? $default;

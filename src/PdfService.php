@@ -211,9 +211,9 @@ final class PdfService
      * Primeira etapa da assinatura com a chave fora do servidor (PdfSign):
      * o texto na margem e o espaço da assinatura.
      */
-    public function signPrepare(string $workspace, array $file, string $text, string $name, string $certificate = ''): PdfResult
+    public function signPrepare(string $workspace, array $file, string $text, string $name, string $certificate = '', ?array $place = null): PdfResult
     {
-        if (trim($text) === '' || trim($name) === '') {
+        if (($place === null && trim($text) === '') || trim($name) === '') {
             throw new PdfToolException('invalid_request', 'Informe o texto da margem e o nome de quem assina.');
         }
 
@@ -221,12 +221,23 @@ final class PdfService
         $outputFile = $workspace . '/para-assinar.pdf';
 
         $this->requireOpeningPassword($inputFile, '');
-        $this->translating([$inputFile], fn () => (new PdfSign($this->process))->prepare($inputFile, $outputFile, $workspace, $text, $name, $certificate));
+        $this->translating([$inputFile], fn () => (new PdfSign($this->process))->prepare($inputFile, $outputFile, $workspace, $text, $name, $certificate, $place));
 
         return new PdfResult($outputFile);
     }
 
     /** Segunda etapa: encaixa a assinatura (CMS em base64) no PDF preparado e confere. */
+    public function pageImage(string $workspace, array $file, string $page): PdfResult
+    {
+        $inputFile  = $this->upload->save($file, $workspace, 'entrada');
+        $outputFile = $workspace . '/pagina.png';
+
+        $this->requireOpeningPassword($inputFile, '');
+        $pages = $this->translating([$inputFile], fn () => (new PdfPageImage($this->process))->render($inputFile, $outputFile, (int) $page));
+
+        return new PdfResult($outputFile, type: 'image/png', pageCount: $pages);
+    }
+
     public function signFinish(string $workspace, array $file, string $signature): PdfResult
     {
         $inputFile  = $this->upload->save($file, $workspace, 'entrada');

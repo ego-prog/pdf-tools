@@ -23,7 +23,7 @@ final class PdfObjects
     /** @var array<string, true> streams com o dicionário alterado */
     private array $changedStreams = [];
 
-    /** @var array<string, string> novos streams: referência => dados */
+    /** @var array<string, array{0: string, 1: stdClass}> novos streams: referência => [dados, dicionário] */
     private array $newStreams = [];
 
     private stdClass $header;
@@ -129,11 +129,11 @@ final class PdfObjects
         return $ref;
     }
 
-    public function addStream(string $data): string
+    public function addStream(string $data, ?stdClass $dictionary = null): string
     {
         $ref = ($this->nextId++) . ' 0 R';
 
-        $this->newStreams[$ref] = $data;
+        $this->newStreams[$ref] = [$data, $dictionary ?? new stdClass()];
 
         return $ref;
     }
@@ -192,9 +192,9 @@ final class PdfObjects
             $objects['obj:' . $ref] = ['stream' => ['dict' => $this->objects[$ref]->stream->dict]];
         }
 
-        foreach ($this->newStreams as $ref => $data) {
+        foreach ($this->newStreams as $ref => [$data, $dictionary]) {
             $objects['obj:' . $ref] = [
-                'stream' => ['dict' => new stdClass(), 'data' => base64_encode($data)],
+                'stream' => ['dict' => $dictionary, 'data' => base64_encode($data)],
             ];
         }
 

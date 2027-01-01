@@ -200,6 +200,19 @@ Página fora do documento, intervalo invertido ou formato inválido dão
 `400 invalid_pages`. Quando a página está fora, a resposta traz também
 `pages`, o total de páginas do PDF.
 
+### `POST /page-image`
+
+Imagem PNG de uma página, como o leitor de PDF a mostra (80 pontos por
+polegada: 661 px de largura numa A4). Serve para escolher onde vai o carimbo
+da assinatura.
+
+| Campo | Tipo | |
+|---|---|---|
+| `pdf` | arquivo | sem senha para abrir |
+| `page` | número | a partir de 1 (padrão 1) |
+
+O cabeçalho `X-Pdf-Pages` traz o total de páginas.
+
 ### `POST /sign-prepare` e `POST /sign-finish`
 
 Assinatura digital com a chave **fora** do servidor (token A3): o PDF Tools
@@ -215,6 +228,11 @@ nunca vê a chave nem o PIN, e não guarda nada entre as duas chamadas.
    | `text` | texto | linha escrita na margem de todas as páginas (até 200) |
    | `name` | texto | nome de quem assina |
    | `certificate` | texto | opcional: o certificado de quem vai assinar (DER em base64). Acrescenta uma segunda linha na margem com o tipo (e-CPF/e-CNPJ, A1 a A4), a autoridade certificadora e a validade |
+   | `stamp_page`, `stamp_x`, `stamp_y` | números | opcionais: carimbo retangular (210 × 60 pontos) no lugar escolhido, em vez do texto na margem. Página a partir de 1; `x` e `y` são o canto superior esquerdo, em fração de 0 a 1 da página como ela é vista |
+
+   Com o carimbo, as páginas não são reduzidas, o desenho é a aparência do
+   próprio campo de assinatura (nome, certificado, data e hora) e `text` é
+   dispensado. O carimbo é puxado para dentro da folha se passar da borda.
 
 2. Quem chama obtém a assinatura: CMS destacado (PAdES, SHA-256) sobre o
    arquivo nos intervalos do `/ByteRange`, com até 32768 bytes.
