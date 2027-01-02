@@ -19,13 +19,24 @@ $asset = static fn (string $path): string => $path . '?v=' . filemtime(__DIR__ .
 <body>
 
     <main class="container">
-        <h1>PDF Tools</h1>
-        <p class="subtitle">Ferramentas locais e temporárias para PDFs.</p>
+        <header class="masthead">
+            <h1>PDF Tools</h1>
+            <p class="subtitle">Nada fica guardado: os arquivos são apagados depois de cada operação.</p>
+        </header>
 
         <section class="panel">
 
-            <!-- Os botões vêm da tabela TOOLS (js/tools.js). -->
-            <div class="tools" id="tools"></div>
+            <!-- Botões (computador) e lista (celular) vêm da tabela TOOLS (js/tools.js). -->
+            <nav class="tools" id="tools" aria-label="Ferramentas"></nav>
+            <label class="tool-select">
+                <span>Ferramenta</span>
+                <select id="toolSelect"></select>
+            </label>
+
+            <div class="tool-head">
+                <h2 id="toolTitle"></h2>
+                <p id="toolDescription"></p>
+            </div>
 
             <label class="dropzone" id="dropzone">
                 <input
@@ -34,177 +45,84 @@ $asset = static fn (string $path): string => $path . '?v=' . filemtime(__DIR__ .
                     accept="application/pdf,.pdf"
                     multiple>
 
-                <strong id="dropzoneTitle">Selecione os arquivos PDF</strong>
-                <span id="dropzoneText">
-                    Clique aqui ou arraste os arquivos para esta área.
-                </span>
+                <strong id="dropzoneTitle">Escolher arquivos</strong>
+                <span id="dropzoneText">ou arraste para cá</span>
             </label>
 
-            <div
-                class="options"
-                id="compressionOptions"
-                hidden>
+            <p class="list-help" id="listHelp" hidden>A ordem da lista é a ordem das páginas. Arraste ou use as setas.</p>
+            <ol class="file-list" id="fileList" aria-label="Arquivos escolhidos"></ol>
 
-                <label for="compressionLevel">
-                    Nível de compactação
-                </label>
+            <div id="settings" hidden>
 
-                <select id="compressionLevel">
-                    <option value="baixa">Baixa</option>
-                    <option value="media" selected>Média</option>
-                    <option value="alta">Alta</option>
-                </select>
-
-            </div>
-
-            <div
-                class="options"
-                id="rotateOptions"
-                hidden>
-
-                <label for="rotateAngle">
-                    Girar
-                </label>
-
-                <select id="rotateAngle">
-                    <option value="90" selected>90° no sentido horário</option>
-                    <option value="270">90° no sentido anti-horário</option>
-                    <option value="180">180° (de cabeça para baixo)</option>
-                </select>
-
-                <label for="rotatePages">
-                    Páginas (opcional)
-                </label>
-
-                <input
-                    type="text"
-                    id="rotatePages"
-                    inputmode="numeric"
-                    placeholder="Todas — ou, por exemplo, 1,3-5">
-
-            </div>
-
-            <div
-                class="options"
-                id="splitOptions"
-                hidden>
-
-                <label for="splitPages">
-                    Páginas a separar
-                </label>
-
-                <input
-                    type="text"
-                    id="splitPages"
-                    inputmode="numeric"
-                    placeholder="Por exemplo, 1,3-5">
-
-                <small>
-                    O novo PDF leva só essas páginas, na ordem escrita.
-                    Para separar outro documento do mesmo arquivo, troque
-                    as páginas e envie de novo.
-                </small>
-
-            </div>
-
-            <div
-                class="options"
-                id="mergeOptions">
-
-                <label>
-                    <input type="checkbox" id="pageA4" checked>
-                    Padronizar as páginas em A4
-                </label>
-
-                <small>
-                    Páginas maiores são reduzidas para caber; as menores
-                    ficam no tamanho original, centralizadas na folha.
-                </small>
-
-            </div>
-
-            <div
-                class="options"
-                id="sizeOptions">
-
-                <label for="maxSize">
-                    Tamanho máximo do arquivo final (MB, opcional)
-                </label>
-
-                <input
-                    type="number"
-                    id="maxSize"
-                    min="0.1"
-                    step="0.1"
-                    inputmode="decimal"
-                    placeholder="Sem limite">
-
-                <small>
-                    Se o PDF final passar desse tamanho, ele é compactado
-                    aos poucos até caber (no mínimo 72 dpi). Ao compactar,
-                    o limite substitui o nível; um PDF que já cabe não
-                    é compactado.
-                </small>
-
-            </div>
-
-            <div
-                class="options"
-                id="singlePasswordOptions"
-                hidden>
-
-                <label for="singlePassword">
-                    Senha do PDF (se houver)
-                </label>
-
-                <input
-                    type="password"
-                    id="singlePassword"
-                    placeholder="Senha">
-
-            </div>
-
-            <div class="file-list" id="fileList">
-                <div class="empty">
-                    Nenhum arquivo selecionado.
+                <div class="options" id="compressionOptions" hidden>
+                    <label for="compressionLevel">Nível de compactação</label>
+                    <select id="compressionLevel">
+                        <option value="baixa">Baixa: melhor qualidade</option>
+                        <option value="media" selected>Média: recomendada</option>
+                        <option value="alta">Alta: menor arquivo</option>
+                    </select>
                 </div>
+
+                <div class="options" id="rotateOptions" hidden>
+                    <label for="rotateAngle">Como girar</label>
+                    <select id="rotateAngle">
+                        <option value="90" selected>90° no sentido horário</option>
+                        <option value="270">90° no sentido anti-horário</option>
+                        <option value="180">180° (de cabeça para baixo)</option>
+                    </select>
+
+                    <label for="rotatePages">Quais páginas</label>
+                    <input type="text" id="rotatePages" inputmode="numeric" placeholder="Todas, ou por exemplo 1,3-5">
+                </div>
+
+                <div class="options" id="splitOptions" hidden>
+                    <label for="splitPages">Páginas a separar</label>
+                    <input type="text" id="splitPages" inputmode="numeric" placeholder="Por exemplo 1,3-5">
+                    <small>O novo PDF leva só essas páginas, na ordem escrita.</small>
+                </div>
+
+                <div class="options" id="mergeOptions" hidden>
+                    <label class="check">
+                        <input type="checkbox" id="pageA4" checked>
+                        Padronizar as páginas em A4
+                    </label>
+                    <small>Páginas maiores são reduzidas; as menores ficam centralizadas na folha.</small>
+                </div>
+
+                <div class="options" id="sizeOptions" hidden>
+                    <label for="maxSize">Tamanho máximo do arquivo final (opcional)</label>
+                    <div class="with-unit">
+                        <input type="number" id="maxSize" min="0.1" step="0.1" inputmode="decimal" placeholder="Sem limite">
+                        <span>MB</span>
+                    </div>
+                    <small>Passando disso, o PDF é compactado até caber (mínimo de 72 dpi). Com limite, o nível de compactação não vale.</small>
+                </div>
+
             </div>
 
-            <div class="actions">
-
-                <button
-                    type="button"
-                    class="primary"
-                    id="mergeButton"
-                    disabled>
-                    Unir PDFs
-                </button>
-
-                <button
-                    type="button"
-                    class="secondary"
-                    id="clearButton">
-                    Limpar
-                </button>
-
+            <div class="actions" id="actions">
+                <button type="button" class="primary" id="mergeButton" disabled aria-describedby="submitHint">Unir PDFs</button>
+                <button type="button" class="secondary" id="clearButton" hidden>Limpar</button>
+                <span class="hint" id="submitHint"></span>
             </div>
 
-            <div id="message" class="message"></div>
+            <div id="message" class="message" role="status" aria-live="polite"></div>
+            <button type="button" class="secondary" id="downloadAgain" hidden>Baixar de novo</button>
 
             <div id="signArea" class="sign-area" hidden>
                 <p class="sign-help">Clique na página ou arraste o retângulo até onde o carimbo deve ficar.</p>
-                <div class="sign-nav">
-                    <button type="button" class="secondary" id="signPrevious" aria-label="Página anterior">‹</button>
-                    <span id="signPage"></span>
-                    <button type="button" class="secondary" id="signNext" aria-label="Próxima página">›</button>
+                <div class="sign-bar">
+                    <div class="sign-nav">
+                        <button type="button" class="secondary" id="signPrevious" aria-label="Página anterior">‹</button>
+                        <span id="signPage"></span>
+                        <button type="button" class="secondary" id="signNext" aria-label="Próxima página">›</button>
+                    </div>
+                    <button type="button" class="primary" id="signHere" disabled>Assinar aqui</button>
+                    <button type="button" class="primary" id="signDownload" hidden>Baixar PDF assinado</button>
                 </div>
                 <div class="sign-sheet" id="signSheet">
                     <img id="signImage" alt="Página do documento" draggable="false">
-                    <div class="sign-box" id="signBox" hidden>Carimbo da assinatura</div>
-                </div>
-                <div class="actions">
-                    <button type="button" class="primary" id="signHere" disabled>Assinar aqui</button>
-                    <button type="button" class="primary" id="signDownload" hidden>Baixar PDF assinado</button>
+                    <div class="sign-box" id="signBox" hidden>Carimbo</div>
                 </div>
             </div>
 

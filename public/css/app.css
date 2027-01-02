@@ -2,16 +2,25 @@
     box-sizing: border-box;
 }
 
+:root {
+    --ink: #222;
+    --muted: #5c5c5c;
+    --line: #ddd;
+    --soft: #fafafa;
+    --danger: #b00020;
+    --focus: #1a5fb4;
+}
+
 body {
     margin: 0;
     font-family: Arial, Helvetica, sans-serif;
     background: #f4f4f4;
-    color: #222;
+    color: var(--ink);
 }
 
 .container {
     width: min(900px, calc(100% - 32px));
-    margin: 50px auto;
+    margin: 28px auto;
 }
 
 /* O atributo hidden vale para qualquer elemento, tenha ele o display que tiver. */
@@ -19,111 +28,218 @@ body {
     display: none !important;
 }
 
+:focus-visible,
+.dropzone:focus-within {
+    outline: 3px solid var(--focus);
+    outline-offset: 2px;
+}
+
 h1 {
-    margin-bottom: 8px;
+    margin: 0 0 4px;
+    font-size: 26px;
 }
 
 .subtitle {
-    margin-top: 0;
-    color: #666;
+    margin: 0 0 16px;
+    color: var(--muted);
+    font-size: 14px;
 }
 
 .panel {
     background: #fff;
-    border: 1px solid #ddd;
+    border: 1px solid var(--line);
     border-radius: 8px;
     padding: 24px;
     box-shadow: 0 2px 8px rgba(0, 0, 0, 0.05);
 }
 
-/* Ferramentas */
+button,
+input[type="text"],
+input[type="number"],
+input[type="password"],
+select {
+    font: inherit;
+    font-size: 15px;
+    min-height: 44px;
+    border-radius: 6px;
+}
+
+input[type="text"],
+input[type="number"],
+input[type="password"],
+select {
+    padding: 8px 10px;
+    border: 1px solid #bbb;
+    background: #fff;
+    color: var(--ink);
+}
+
+button {
+    padding: 10px 18px;
+    border: 1px solid transparent;
+    cursor: pointer;
+}
+
+button:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+}
+
+.primary {
+    background: var(--ink);
+    color: #fff;
+}
+
+.secondary {
+    background: #e4e4e4;
+    color: var(--ink);
+}
+
+/* Ferramentas, por grupo */
 .tools {
     display: flex;
+    flex-direction: column;
     gap: 8px;
-    margin-bottom: 24px;
+}
+
+.tool-group {
+    display: flex;
     flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+}
+
+.group-title {
+    width: 80px;
+    font-size: 12px;
+    font-weight: bold;
+    text-transform: uppercase;
+    letter-spacing: .04em;
+    color: var(--muted);
 }
 
 .tool-button {
-    padding: 8px 14px;
-    border: 1px solid #ddd;
-    border-radius: 6px;
-    background: #fafafa;
-    cursor: pointer;
+    min-height: 36px;
+    padding: 6px 14px;
+    border-color: var(--line);
+    background: var(--soft);
+    color: var(--ink);
     font-size: 14px;
 }
 
-.tool-button.active {
-    background: #222;
-    color: #fff;
-    border-color: #222;
+.tool-button:hover {
+    border-color: #999;
 }
 
-/* Dropzone */
+.tool-button.active {
+    background: var(--ink);
+    border-color: var(--ink);
+    color: #fff;
+}
+
+.tool-select {
+    display: none;
+}
+
+.tool-head {
+    margin: 20px 0 12px;
+    padding-top: 16px;
+    border-top: 1px solid var(--line);
+}
+
+.tool-head h2 {
+    margin: 0 0 4px;
+    font-size: 19px;
+}
+
+.tool-head p {
+    margin: 0;
+    color: var(--muted);
+    line-height: 1.4;
+}
+
+/* Área de escolha: grande vazia, discreta depois */
 .dropzone {
     display: flex;
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    width: 100%;
-    min-height: 180px;
-    padding: 32px 20px;
-    border: 2px dashed #aaa;
+    gap: 6px;
+    min-height: 170px;
+    padding: 24px 16px;
+    border: 2px dashed #999;
     border-radius: 8px;
     text-align: center;
     cursor: pointer;
-    transition: border-color .2s, background .2s;
 }
 
 .dropzone:hover,
 .dropzone.dragover {
-    border-color: #333;
-    background: #fafafa;
+    border-color: var(--ink);
+    background: var(--soft);
 }
 
+/* Escondido, mas alcançável pelo teclado. */
 .dropzone input {
-    display: none;
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    opacity: 0;
 }
 
 .dropzone strong {
-    display: block;
-    margin-bottom: 8px;
     font-size: 18px;
 }
 
 .dropzone span {
-    display: block;
-    line-height: 1.5;
-    color: #666;
+    color: var(--muted);
 }
 
-/* Opções da ferramenta */
-.options {
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-    margin-top: 20px;
+.dropzone.compact {
+    flex-direction: row;
+    min-height: 52px;
+    padding: 10px 16px;
 }
 
-.options small {
-    color: #666;
+.dropzone.compact strong {
+    font-size: 15px;
+}
+
+.dropzone.compact span {
+    display: none;
 }
 
 /* Lista de arquivos */
+.list-help {
+    margin: 16px 0 0;
+    font-size: 13px;
+    color: var(--muted);
+}
+
 .file-list {
-    margin-top: 24px;
+    list-style: none;
+    margin: 12px 0 0;
+    padding: 0;
+}
+
+.file-list:empty {
+    display: none;
 }
 
 .file-item {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
-    gap: 12px;
-    padding: 12px;
+    gap: 8px 12px;
+    padding: 8px 8px 8px 12px;
     margin-bottom: 8px;
-    border: 1px solid #ddd;
+    border: 1px solid var(--line);
     border-radius: 6px;
-    background: #fafafa;
-    transition: border-color .2s, background .2s;
+    background: var(--soft);
+}
+
+.file-item[draggable="true"] {
+    cursor: grab;
 }
 
 .file-item.dragging {
@@ -131,80 +247,142 @@ h1 {
 }
 
 .file-item.needs-password {
-    border-color: #b00020;
+    border-color: var(--danger);
     background: #fff5f7;
 }
 
-.drag-handle {
-    color: #888;
-    font-size: 20px;
-    cursor: grab;
+.position {
+    min-width: 18px;
+    color: var(--muted);
+    font-weight: bold;
+    text-align: right;
+}
+
+.file-info {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 2px;
+    flex: 1;
+    min-width: 0;
 }
 
 .file-name {
-    flex: 1;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    max-width: 100%;
+    overflow-wrap: anywhere;
+}
+
+.file-size {
+    font-size: 12px;
+    color: var(--muted);
+}
+
+.file-controls {
+    display: flex;
+    gap: 2px;
+}
+
+.icon {
+    width: 44px;
+    padding: 0;
+    background: transparent;
+    font-size: 18px;
+    color: var(--ink);
+}
+
+.icon:hover:not(:disabled) {
+    background: #eee;
+}
+
+.icon.remove {
+    color: var(--danger);
+    font-size: 22px;
+}
+
+.link {
+    min-height: 0;
+    padding: 2px 0;
+    border: 0;
+    background: none;
+    color: var(--focus);
+    font-size: 13px;
+    text-decoration: underline;
 }
 
 .password {
-    width: 180px;
-    padding: 8px;
-    border: 1px solid #ccc;
-    border-radius: 4px;
+    width: min(320px, 100%);
+    margin-top: 4px;
 }
 
 .password.required,
 .options input.required {
-    border-color: #b00020;
+    border-color: var(--danger);
     box-shadow: 0 0 0 2px rgba(176, 0, 32, 0.15);
 }
 
-.remove {
-    border: 0;
-    background: transparent;
-    color: #b00020;
-    font-size: 18px;
-    cursor: pointer;
+/* Opções da ferramenta */
+.options {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 6px;
+    margin-top: 20px;
+}
+
+.options select,
+.options input[type="text"] {
+    width: min(360px, 100%);
+}
+
+.options small {
+    color: var(--muted);
+    line-height: 1.4;
+}
+
+.options .check {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.check input {
+    width: 18px;
+    height: 18px;
+    margin: 0;
+}
+
+.with-unit {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.with-unit input {
+    width: 160px;
 }
 
 /* Ações */
 .actions {
-    margin-top: 24px;
     display: flex;
+    flex-wrap: wrap;
+    align-items: center;
     gap: 12px;
+    margin-top: 24px;
 }
 
-button {
-    padding: 11px 18px;
-    border: 0;
-    border-radius: 5px;
-    cursor: pointer;
-    font-size: 15px;
-}
-
-.primary {
-    background: #222;
-    color: #fff;
-}
-
-.primary:disabled {
-    opacity: 0.5;
-    cursor: not-allowed;
-}
-
-.secondary {
-    background: #ddd;
-    color: #222;
+.hint {
+    font-size: 13px;
+    color: var(--muted);
 }
 
 /* Mensagens */
 .message {
-    margin-top: 20px;
-    padding: 12px;
-    border-radius: 5px;
     display: none;
+    margin-top: 16px;
+    padding: 12px 14px;
+    border-left: 4px solid;
+    border-radius: 5px;
+    line-height: 1.4;
     white-space: pre-wrap;
 }
 
@@ -226,35 +404,87 @@ button {
     color: #1a4f8a;
 }
 
-.empty {
-    color: #777;
-    text-align: center;
-    padding: 20px;
+.message.info:not(.quiet)::before {
+    content: "";
+    display: inline-block;
+    width: 12px;
+    height: 12px;
+    margin-right: 10px;
+    border: 2px solid currentColor;
+    border-right-color: transparent;
+    border-radius: 50%;
+    vertical-align: -1px;
+    animation: spin .8s linear infinite;
 }
 
-@media (max-width: 700px) {
-    .file-item {
-        flex-wrap: wrap;
+@keyframes spin {
+    to { transform: rotate(360deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .message.info::before { animation: none; }
+}
+
+#downloadAgain {
+    margin-top: 12px;
+}
+
+/* Celular: a ferramenta vira uma lista e o botão principal ocupa a largura. */
+@media (max-width: 600px) {
+    .container {
+        width: calc(100% - 20px);
+        margin: 14px auto;
     }
 
-    .file-name {
-        width: calc(100% - 50px);
-        flex: none;
+    .panel {
+        padding: 16px;
+    }
+
+    .tools {
+        display: none;
+    }
+
+    .tool-select {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+        font-size: 13px;
+        font-weight: bold;
+        color: var(--muted);
+    }
+
+    .tool-select select {
+        width: 100%;
+        color: var(--ink);
+    }
+
+    .tool-head {
+        margin-top: 12px;
+        padding-top: 0;
+        border-top: 0;
+    }
+
+    .tool-head h2 {
+        display: none;
+    }
+
+    .dropzone {
+        min-height: 130px;
     }
 
     .password {
         width: 100%;
     }
+
+    .actions .primary {
+        flex: 1;
+    }
+
+    .hint {
+        flex-basis: 100%;
+    }
 }
 
-/* cursor correto conforme arrastabilidade */
-.file-item[draggable="true"] {
-    cursor: grab;
-}
-
-.file-item[draggable="false"] {
-    cursor: default;
-}
 /* Informações do PDF */
 .info-result {
     display: grid;
@@ -308,7 +538,8 @@ button {
 /* Assinar com o token: escolha do lugar do carimbo */
 .sign-area { margin-top: 20px; }
 .sign-help { color: #666; font-size: 14px; }
-.sign-nav { display: flex; justify-content: center; align-items: center; gap: 12px; margin-bottom: 12px; }
+.sign-bar { position: sticky; top: 0; z-index: 2; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; padding: 8px 0; margin-bottom: 12px; background: #fff; }
+.sign-nav { display: flex; align-items: center; gap: 12px; }
 .sign-sheet { position: relative; max-width: 661px; margin: 0 auto; border: 1px solid #aaa; touch-action: none; user-select: none; cursor: crosshair; }
 .sign-sheet img { display: block; width: 100%; height: auto; }
 .sign-box { position: absolute; display: flex; align-items: center; justify-content: center; overflow: hidden; text-align: center; font-size: 12px; font-weight: bold; color: #6f0818; background: rgba(200, 16, 46, .15); border: 2px dashed #c8102e; cursor: move; }

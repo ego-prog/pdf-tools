@@ -61,6 +61,10 @@ escrever, procure a função que já faz.
 - Interface: a página é `views/screen.php`; cada ferramenta é descrita na tabela
   `TOOLS` de `public/js/tools.js` (os botões saem dela). `files.js` cuida dos
   arquivos e senhas, `results.js` do que é mostrado e `app.js` da troca e do envio.
+  Cuidados de uso (revisão de 02/01/2027): ferramentas por grupo (`group`) e lista
+  suspensa no celular; primeiro os arquivos, depois as opções; botão desabilitado
+  sempre diz o motivo (`pending()`/`missing`); os arquivos seguem ao trocar de
+  ferramenta; tudo tem de funcionar por toque e teclado.
 
 O nginx serve a API direto desta pasta: uma edição pela metade derruba o
 Tiro a Tiro na hora.

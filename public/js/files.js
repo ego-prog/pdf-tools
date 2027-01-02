@@ -2,7 +2,6 @@
 const fileInput = byId('fileInput');
 const dropzone = byId('dropzone');
 const fileList = byId('fileList');
-const singlePassword = byId('singlePassword');
 const mergeButton = byId('mergeButton');
 
 let files = [];
@@ -16,8 +15,71 @@ function isImage(file) {
     return IMAGE.types.includes(file.type);
 }
 
+// Por que o envio ainda não pode ser feito; vazio quando pode.
+function pending() {
+    const needed = tool.minFiles ?? 1;
+
+    if (files.length === 0) {
+        return needed > 1 ? `Escolha pelo menos ${needed} arquivos.` : 'Escolha um arquivo para continuar.';
+    }
+
+    if (files.length < needed) {
+        return `Adicione mais ${needed - files.length} arquivo.`;
+    }
+
+    return tool.missing?.() ?? '';
+}
+
 function updateSubmit() {
-    mergeButton.disabled = files.length < (tool.minFiles ?? 1);
+    const reason = pending();
+
+    mergeButton.disabled = reason !== '';
+    byId('submitHint').textContent = reason;
+}
+
+// A tela conforme há ou não arquivos: opções e "Limpar" só fazem sentido com eles.
+function updateLayout() {
+    const any = files.length > 0;
+    const many = Boolean(tool.list);
+
+    byId('settings').hidden = !any;
+    byId('clearButton').hidden = !any;
+    byId('listHelp').hidden = !(many && files.length > 1);
+    dropzone.classList.toggle('compact', any);
+    byId('dropzoneTitle').textContent = any
+        ? (many ? 'Adicionar mais arquivos' : 'Trocar o arquivo')
+        : (many ? 'Escolher arquivos' : 'Escolher arquivo');
+    updateSubmit();
+}
+
+// O PDF com senha traz "/Encrypt" no começo ou no fim: o campo de senha já abre.
+async function looksProtected(file) {
+    const size = 65536;
+    const parts = await Promise.all([file.slice(0, size).text(), file.slice(-size).text()]);
+
+    return parts.some(text => text.includes('/Encrypt'));
+}
+
+function newItem(file) {
+    const item = { file, password: '', askPassword: Boolean(tool.passwordOpen) };
+
+    if (!isImage(file)) {
+        looksProtected(file).then(found => {
+            if (found && !item.askPassword) {
+                item.askPassword = true;
+                renderFiles();
+            }
+        });
+    }
+
+    return item;
+}
+
+// O que foi mostrado vale para a lista anterior.
+function filesChanged() {
+    hideResults();
+    clearMessage();
+    renderFiles();
 }
 
 /* ------------------------------------------------------------
@@ -27,15 +89,17 @@ function addFiles(selectedFiles) {
     if (!tool.list) {
         const file = selectedFiles[0];
 
-        if (!file || !acceptedTypes().includes(file.type)) {
-            showMessage(tool.wrongType ?? 'Selecione um arquivo PDF.', 'error');
+        if (!file) {
             return;
         }
 
-        files = [{ file: file, password: '' }];
-        hideResults();
-        renderFiles();
-        clearMessage();
+        if (!acceptedTypes().includes(file.type)) {
+            showMessage(tool.wrongType ?? 'Escolha um arquivo PDF.', 'error');
+            return;
+        }
+
+        files = [newItem(file)];
+        filesChanged();
         return;
     }
 
@@ -55,217 +119,192 @@ function addFiles(selectedFiles) {
         );
 
         if (!alreadyExists) {
-            files.push({ file: file, password: '' });
+            files.push(newItem(file));
         }
     }
 
-    renderFiles();
+    filesChanged();
 
     if (skipped > 0) {
         showMessage(tool.skipped, 'error');
-    } else {
-        clearMessage();
     }
+}
+
+function moveFile(from, to) {
+    if (to < 0 || to >= files.length || from === to) {
+        return;
+    }
+
+    const [moved] = files.splice(from, 1);
+    files.splice(to, 0, moved);
+    filesChanged();
 }
 
 /* ------------------------------------------------------------
  * Renderização da lista
  * ---------------------------------------------------------- */
-function renderFiles() {
-    fileList.innerHTML = '';
+function element(tag, className, text) {
+    const node = document.createElement(tag);
 
-    if (files.length === 0) {
-        fileList.innerHTML = `
-            <div class="empty">
-                Nenhum arquivo selecionado.
-            </div>
-        `;
+    node.className = className;
 
-        updateSubmit();
-        return;
+    if (text !== undefined) {
+        node.textContent = text; // textContent evita injeção de HTML no nome do arquivo.
     }
 
-    files.forEach((item, index) => {
-        const element = document.createElement('div');
+    return node;
+}
 
-        element.className = 'file-item';
-        element.draggable = Boolean(tool.list);
+function iconButton(className, symbol, label, action, disabled = false) {
+    const button = element('button', 'icon ' + className, symbol);
 
-        const withPassword = tool.passwords && !isImage(item.file);
+    button.type = 'button';
+    button.title = label;
+    button.setAttribute('aria-label', label);
+    button.disabled = disabled;
+    button.addEventListener('click', action);
 
-        element.innerHTML = `
-            ${
-                tool.list
-                    ? '<span class="drag-handle">☰</span>'
-                    : ''
-            }
+    return button;
+}
 
-            <span class="file-name"></span>
+function fileItem(item, index) {
+    const row = element('li', 'file-item');
+    const name = element('span', 'file-name', item.file.name);
+    const info = element('div', 'file-info');
+    const controls = element('div', 'file-controls');
+    const sortable = tool.list && files.length > 1;
+    const withPassword = tool.passwords && !isImage(item.file);
 
-            ${
-                withPassword
-                    ? `<input
-                        type="password"
-                        class="password"
-                        placeholder="Senha (se houver)">`
-                    : ''
-            }
+    name.title = item.file.name;
+    info.append(name, element('span', 'file-size', formatSize(item.file.size)));
 
-            <button
-                type="button"
-                class="remove"
-                title="Remover">
-                ×
-            </button>
-        `;
+    if (sortable) {
+        row.appendChild(element('span', 'position', String(index + 1)));
+        controls.append(
+            iconButton('up', '↑', `Subir ${item.file.name}`, () => moveFile(index, index - 1), index === 0),
+            iconButton('down', '↓', `Descer ${item.file.name}`, () => moveFile(index, index + 1), index === files.length - 1)
+        );
+    }
 
-        // textContent evita injeção de HTML no nome do arquivo.
-        element.querySelector('.file-name').textContent = item.file.name;
+    controls.appendChild(iconButton('remove', '×', `Remover ${item.file.name}`, () => {
+        files.splice(index, 1);
+        filesChanged();
+    }));
+    row.append(info, controls);
 
-        element.querySelector('.remove').addEventListener('click', () => {
-            files.splice(index, 1);
-            renderFiles();
-            clearMessage();
+    if (withPassword && item.askPassword) {
+        const input = element('input', 'password');
+
+        input.type = 'password';
+        input.placeholder = 'Senha do PDF';
+        input.setAttribute('aria-label', `Senha de ${item.file.name}`);
+        // Atribuição programática: a senha pode conter aspas.
+        input.value = item.password;
+        input.addEventListener('input', () => {
+            item.password = input.value;
         });
+        info.appendChild(input);
+    } else if (withPassword) {
+        const ask = element('button', 'link', 'Tem senha?');
 
-        if (withPassword) {
-            const passwordInput = element.querySelector('.password');
+        ask.type = 'button';
+        ask.addEventListener('click', () => {
+            item.askPassword = true;
+            renderFiles();
+            fileList.children[index].querySelector('.password').focus();
+        });
+        info.appendChild(ask);
+    }
 
-            // Atribuição programática: evita quebra de atributo quando a
-            // senha contém aspas (" ou ').
-            passwordInput.value = item.password;
+    if (sortable) {
+        row.draggable = true;
+        row.addEventListener('dragstart', event => {
+            event.dataTransfer.setData('text/x-position', String(index));
+            event.dataTransfer.effectAllowed = 'move';
+            row.classList.add('dragging');
+        });
+        row.addEventListener('dragend', () => row.classList.remove('dragging'));
+        row.addEventListener('dragover', event => event.preventDefault());
+        row.addEventListener('drop', event => {
+            const from = event.dataTransfer.getData('text/x-position');
 
-            passwordInput.addEventListener('input', event => {
-                files[index].password = event.target.value;
-            });
-        }
-
-        if (tool.list) {
-            element.addEventListener('dragstart', event => {
-                event.dataTransfer.setData('text/plain', String(index));
-                event.dataTransfer.effectAllowed = 'move';
-                element.classList.add('dragging');
-            });
-
-            element.addEventListener('dragend', () => {
-                element.classList.remove('dragging');
-            });
-
-            element.addEventListener('dragover', event => {
+            // Sem posição, é um arquivo vindo de fora: quem trata é a página.
+            if (from !== '') {
                 event.preventDefault();
-                event.dataTransfer.dropEffect = 'move';
-            });
+                event.stopPropagation();
+                moveFile(Number(from), index);
+            }
+        });
+    }
 
-            element.addEventListener('drop', event => {
-                event.preventDefault();
+    return row;
+}
 
-                const raw = event.dataTransfer.getData('text/plain');
-
-                if (raw === '') {
-                    return;
-                }
-
-                const fromIndex = Number(raw);
-
-                if (
-                    !Number.isInteger(fromIndex) ||
-                    fromIndex < 0 ||
-                    fromIndex >= files.length ||
-                    fromIndex === index
-                ) {
-                    return;
-                }
-
-                const [movedFile] = files.splice(fromIndex, 1);
-                files.splice(index, 0, movedFile);
-
-                renderFiles();
-            });
-        }
-
-        fileList.appendChild(element);
-    });
-
-    updateSubmit();
+function renderFiles() {
+    fileList.replaceChildren(...files.map(fileItem));
+    updateLayout();
 }
 
 /* ------------------------------------------------------------
  * Destaques de "senha necessária"
  * ---------------------------------------------------------- */
-function highlightPasswordRequired(indices) {
-    clearPasswordHighlights();
+function highlightPassword(indices) {
+    const wanted = indices.length > 0 ? indices : [0];
 
-    indices.forEach(index => {
-        const element = fileList.children[index];
-
-        if (!element) {
-            return;
-        }
-
-        element.classList.add('needs-password');
-
-        const passwordInput = element.querySelector('.password');
-
-        if (passwordInput) {
-            passwordInput.classList.add('required');
+    wanted.forEach(index => {
+        if (files[index]) {
+            files[index].askPassword = true;
         }
     });
+    renderFiles();
 
-    const firstInput = fileList.querySelector(
-        '.file-item.needs-password .password'
-    );
-
-    if (firstInput) {
-        firstInput.focus();
-    }
+    wanted.forEach(index => {
+        fileList.children[index]?.classList.add('needs-password');
+        fileList.children[index]?.querySelector('.password')?.classList.add('required');
+    });
+    fileList.querySelector('.needs-password .password')?.focus();
 }
 
-function highlightSinglePasswordRequired() {
-    singlePassword.classList.add('required');
-    singlePassword.focus();
-}
-
-// Destaca o que precisa de senha: os arquivos da lista ou o campo único.
-function highlightPassword(indices) {
-    if (tool.list) {
-        highlightPasswordRequired(indices);
-    } else {
-        highlightSinglePasswordRequired();
-    }
+// Arquivos com outro problema (não é senha): só o destaque.
+function highlightFiles(indices) {
+    indices.forEach(index => fileList.children[index]?.classList.add('needs-password'));
 }
 
 function clearPasswordHighlights() {
-    fileList.querySelectorAll('.needs-password').forEach(el => {
-        el.classList.remove('needs-password');
+    fileList.querySelectorAll('.needs-password, .required').forEach(node => {
+        node.classList.remove('needs-password', 'required');
     });
-
-    fileList.querySelectorAll('.password.required').forEach(el => {
-        el.classList.remove('required');
-    });
-
-    singlePassword.classList.remove('required');
 }
 
 /* ------------------------------------------------------------
- * Drag & drop no dropzone
+ * Entrada: o seletor e o arrastar para qualquer ponto da página
  * ---------------------------------------------------------- */
 fileInput.addEventListener('change', event => {
     addFiles(event.target.files);
     fileInput.value = '';
 });
 
-dropzone.addEventListener('dragover', event => {
-    event.preventDefault();
-    dropzone.classList.add('dragover');
+const carriesFiles = event => event.dataTransfer?.types.includes('Files');
+
+document.addEventListener('dragover', event => {
+    if (carriesFiles(event)) {
+        event.preventDefault();
+        dropzone.classList.add('dragover');
+    }
 });
 
-dropzone.addEventListener('dragleave', () => {
-    dropzone.classList.remove('dragover');
+document.addEventListener('dragleave', event => {
+    if (!event.relatedTarget) {
+        dropzone.classList.remove('dragover');
+    }
 });
 
-dropzone.addEventListener('drop', event => {
-    event.preventDefault();
+// Soltar fora da área abriria o arquivo no lugar da tela, perdendo a lista.
+document.addEventListener('drop', event => {
     dropzone.classList.remove('dragover');
 
-    addFiles(event.dataTransfer.files);
+    if (carriesFiles(event)) {
+        event.preventDefault();
+        addFiles(event.dataTransfer.files);
+    }
 });

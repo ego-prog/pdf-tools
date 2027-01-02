@@ -88,6 +88,7 @@ function hideResults() {
     infoResult.hidden = true;
     textResult.hidden = true;
     textContent.value = '';
+    byId('downloadAgain').hidden = true;
     window.pdfSign.close();
 }
 

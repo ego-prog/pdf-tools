@@ -8,6 +8,8 @@ const message = byId('message');
 function showMessage(text, type) {
     message.textContent = text;
     message.className = 'message ' + type;
+    // Numa tela pequena o aviso pode estar fora de vista.
+    message.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
 }
 
 function clearMessage() {
@@ -26,4 +28,11 @@ function saveFile(blob, name) {
     link.click();
     link.remove();
     URL.revokeObjectURL(url);
+}
+
+// 1536000 → "1,5 MB".
+function formatSize(bytes) {
+    const [value, unit] = bytes < 1048576 ? [bytes / 1024, 'KB'] : [bytes / 1048576, 'MB'];
+
+    return value.toLocaleString('pt-BR', { maximumFractionDigits: unit === 'KB' ? 0 : 1 }) + ' ' + unit;
 }

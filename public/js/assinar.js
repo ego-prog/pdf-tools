@@ -43,6 +43,12 @@
         return response;
     }
 
+    // Com a escolha aberta, a ação principal é "Assinar aqui": os botões de cima saem.
+    function reveal(open) {
+        area.hidden = !open;
+        byId('actions').hidden = open;
+    }
+
     function draw() {
         state.x = Math.min(Math.max(state.x, 0), 1 - state.width);
         state.y = Math.min(Math.max(state.y, 0), 1 - state.height);
@@ -172,7 +178,7 @@
             if (error.expired) {
                 state.ticket = null;
                 showMessage('O pedido venceu sem a assinatura. Escolha o lugar de novo.', 'error');
-                area.hidden = true;
+                reveal(false);
 
                 return;
             }
@@ -205,7 +211,7 @@
     // Fecha a escolha e apaga do servidor o PDF que estava esperando.
     function close() {
         clearTimeout(state.timer);
-        area.hidden = true;
+        reveal(false);
 
         if (state.ticket) {
             call({ acao: 'cancelar', bilhete: state.ticket }).catch(() => {});
@@ -222,9 +228,10 @@
             Object.assign(state, { ticket: request.bilhete, pages: request.paginas, name: file.name, waiting: false });
             here.hidden = false;
             downloadButton.hidden = true;
-            area.hidden = false;
-            showMessage('Escolha o lugar do carimbo.', 'info');
+            reveal(true);
+            clearMessage();
             await show(1);
+            area.scrollIntoView({ block: 'start', behavior: 'smooth' });
         } catch (error) {
             showMessage(error.message, 'error');
         }

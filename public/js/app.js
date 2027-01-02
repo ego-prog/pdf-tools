@@ -3,20 +3,32 @@ const clearButton = byId('clearButton');
 const compressionLevel = byId('compressionLevel');
 const sizeOptions = byId('sizeOptions');
 const maxSize = byId('maxSize');
-const singlePasswordOptions = byId('singlePasswordOptions');
-const dropzoneTitle = byId('dropzoneTitle');
-const dropzoneText = byId('dropzoneText');
+const toolSelect = byId('toolSelect');
+const downloadAgain = byId('downloadAgain');
 
 let operation = 'merge';
+let lastFile = null; // o último resultado, só na memória desta página
 
-const toolButtons = Object.entries(TOOLS).map(([name, { label }]) => {
-    const button = document.createElement('button');
+const groups = {};
+const toolButtons = Object.entries(TOOLS).map(([name, { group, label }]) => {
+    if (!groups[group]) {
+        const box = element('div', 'tool-group');
+        const options = document.createElement('optgroup');
+        const title = element('span', 'group-title', group);
+
+        box.appendChild(title);
+        options.label = group;
+        byId('tools').appendChild(box);
+        toolSelect.appendChild(options);
+        groups[group] = { box, options };
+    }
+
+    const button = element('button', 'tool-button', label);
 
     button.type = 'button';
-    button.className = 'tool-button';
     button.dataset.operation = name;
-    button.textContent = label;
-    byId('tools').appendChild(button);
+    groups[group].box.appendChild(button);
+    groups[group].options.appendChild(new Option(label, name));
 
     return button;
 });
@@ -29,8 +41,12 @@ function setOperation(newOperation) {
     tool = TOOLS[operation];
 
     toolButtons.forEach(button => {
-        button.classList.toggle('active', button.dataset.operation === operation);
+        const active = button.dataset.operation === operation;
+
+        button.classList.toggle('active', active);
+        button.setAttribute('aria-pressed', String(active));
     });
+    toolSelect.value = operation;
 
     for (const { options } of Object.values(TOOLS)) {
         if (options) {
@@ -38,24 +54,34 @@ function setOperation(newOperation) {
         }
     }
 
-    hideResults();
     sizeOptions.hidden = !tool.maxSize;
     updateLevel();
-    singlePasswordOptions.hidden = Boolean(tool.list || tool.noPassword);
 
+    byId('toolTitle').textContent = tool.label;
+    byId('toolDescription').textContent = tool.description;
     fileInput.multiple = Boolean(tool.list);
     fileInput.accept = tool.accepts.map(kind => kind.accept).join(',');
-
-    dropzoneTitle.textContent = tool.title;
-    dropzoneText.textContent = tool.text;
     mergeButton.textContent = tool.button;
 
-    singlePassword.value = '';
-    clearPasswordHighlights();
-    files = [];
+    // Os arquivos já escolhidos seguem para a ferramenta nova, se servirem nela.
+    const kept = files.filter(item => acceptedTypes().includes(item.file.type));
+    const dropped = files.length - (tool.list ? kept.length : Math.min(kept.length, 1));
 
-    renderFiles();
-    clearMessage();
+    files = tool.list ? kept : kept.slice(0, 1);
+    files.forEach(item => {
+        item.askPassword = item.askPassword || Boolean(tool.passwordOpen);
+    });
+
+    filesChanged();
+
+    if (dropped > 0) {
+        showMessage(
+            dropped === 1
+                ? '1 arquivo saiu da lista: esta ferramenta não o usa.'
+                : `${dropped} arquivos saíram da lista: esta ferramenta não os usa.`,
+            'info quiet'
+        );
+    }
 }
 
 // Com tamanho máximo, a compactação segue o limite e o nível não vale.
@@ -64,18 +90,23 @@ function updateLevel() {
 }
 
 maxSize.addEventListener('input', updateLevel);
+byId('splitPages').addEventListener('input', updateSubmit);
 
 toolButtons.forEach(button => {
     button.addEventListener('click', () => setOperation(button.dataset.operation));
 });
+toolSelect.addEventListener('change', () => setOperation(toolSelect.value));
 
 clearButton.addEventListener('click', () => {
     files = [];
-    singlePassword.value = '';
-    hideResults();
-    renderFiles();
-    clearMessage();
-    clearPasswordHighlights();
+    filesChanged();
+});
+
+// Enter num campo de texto envia, como num formulário.
+byId('settings').addEventListener('keydown', event => {
+    if (event.key === 'Enter' && event.target.matches('input')) {
+        mergeButton.click();
+    }
 });
 
 /* ------------------------------------------------------------
@@ -112,7 +143,7 @@ function buildForm() {
         }
     } else {
         formData.append('pdf', files[0].file);
-        formData.append('password', singlePassword.value);
+        formData.append('password', files[0].password);
     }
 
     for (const [name, value] of Object.entries(tool.fields?.() ?? {})) {
@@ -147,8 +178,8 @@ async function showFailure(response) {
         highlightPassword(data.indices || []);
         showMessage(
             tool.list
-                ? 'Os arquivos destacados precisam de senha. Preencha os campos e tente novamente.'
-                : 'Este PDF precisa de senha. Informe a senha e tente novamente.',
+                ? 'Os arquivos destacados precisam de senha. Preencha e envie de novo.'
+                : 'Este PDF precisa de senha. Preencha e envie de novo.',
             'error'
         );
         return;
@@ -156,21 +187,32 @@ async function showFailure(response) {
 
     if (data.error === 'invalid_password') {
         highlightPassword(data.indices || []);
-    } else if (tool.list && Array.isArray(data.indices)) {
-        highlightPasswordRequired(data.indices);
+    } else if (Array.isArray(data.indices)) {
+        highlightFiles(data.indices);
     }
 
     showMessage(data.message || 'Erro desconhecido.', 'error');
 }
 
-// Resposta com o PDF: baixa e conta o que foi feito.
-async function download(response, sent) {
-    saveFile(await response.blob(), 'resultado.pdf');
-    showMessage([sent.success, ...resultNotes(response)].join(' '), 'success');
+// Resposta com o PDF: baixa, deixa baixar de novo e conta o que foi feito.
+async function download(response, sent, name) {
+    lastFile = { blob: await response.blob(), name };
+    saveFile(lastFile.blob, name);
+    downloadAgain.hidden = false;
+    showMessage([sent.success, `Tamanho: ${formatSize(lastFile.blob.size)}.`, ...resultNotes(response)].join(' '), 'success');
+}
+
+downloadAgain.addEventListener('click', () => saveFile(lastFile.blob, lastFile.name));
+
+// contrato.pdf compactado sai como contrato-compactado.pdf.
+function resultName(sent) {
+    const base = files.length === 1 || !sent.list ? files[0].file.name.replace(/\.[^.]+$/, '') : '';
+
+    return base ? `${base}-${sent.suffix}.pdf` : `${sent.suffix}.pdf`;
 }
 
 mergeButton.addEventListener('click', async () => {
-    if (files.length < (tool.minFiles ?? 1)) {
+    if (pending() !== '') {
         return;
     }
 
@@ -189,6 +231,7 @@ mergeButton.addEventListener('click', async () => {
     }
 
     const sent = tool;
+    const name = tool.suffix ? resultName(tool) : '';
     let formData;
 
     try {
@@ -200,6 +243,8 @@ mergeButton.addEventListener('click', async () => {
 
     mergeButton.disabled = true;
     clearButton.disabled = true;
+    downloadAgain.hidden = true;
+    clearPasswordHighlights();
 
     showMessage(tool.progress, 'info');
 
@@ -214,8 +259,7 @@ mergeButton.addEventListener('click', async () => {
             return;
         }
 
-        await (sent.respond ?? download)(response, sent);
-        clearPasswordHighlights();
+        await (sent.respond ?? download)(response, sent, name);
     } catch (error) {
         // fetch() sem resposta lança TypeError, com texto em inglês.
         showMessage(
